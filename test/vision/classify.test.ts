@@ -164,12 +164,18 @@ describe("shot sanity checks", () => {
       expect(checkShot(cool, 4, f), `cool ${String(f)}`).toBeNull();
     }
   });
+  it("accepts a solved white face even when bright light clips it, and cream-looking white in tungsten light", () => {
+    const clipped = Array.from({ length: 9 }, () => [255, 254, 253] as [number, number, number]);
+    expect(checkShot(clipped, 4, 0)).toBeNull();
+    const cream = Array.from({ length: 9 }, () => [240, 215, 170] as [number, number, number]);
+    expect(checkShot(cream, 4, 0)).toBeNull();
+  });
   it("refuses blown-out, dark and wrong-side pictures", () => {
     expect(
       checkShot(
         Array.from({ length: 9 }, () => [255, 255, 255] as [number, number, number]),
         4,
-        0,
+        2, // a coloured side that shows pure white is blown out
       ),
     ).toMatch(/too bright/);
     expect(

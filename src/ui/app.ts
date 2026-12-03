@@ -167,9 +167,11 @@ export function mountApp(
     const marks = new Set([...st.highlights, ...doubt]);
     const canScan = cube.n % 2 === 1;
     camera.setAttribute("aria-disabled", String(!canScan));
-    cameraNote.textContent = canScan
-      ? ""
-      : "(works for 3x3, 5x5, 7x7; even sizes can't use the centres)";
+    cameraNote.textContent = !canScan
+      ? "(works for 3x3, 5x5, 7x7; even sizes can't use the centres)"
+      : cube.n > 3
+        ? "(experimental on big cubes: check every sticker afterwards)"
+        : "";
     if (scan.isOpen && (!canScan || scan.n !== cube.n)) scan.close(); // the size changed during a scan
     guide.sync(cube, st.kind === "ok" && cube.n === 3);
     cubeView.render(guide.shown ?? cube, marks, guide.focus);

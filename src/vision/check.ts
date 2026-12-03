@@ -25,9 +25,11 @@ export function checkShot(
   centreIndex: number,
   face: number,
 ): string | null {
-  // Blown out = all three channels clipped to (almost) white. A white sticker in warm light has a lower blue channel.
+  // Blown out = all three channels clipped to (almost) white. A white face is allowed to be mostly white (a solved
+  // white side in bright light really does clip), and a blown-out picture of any coloured side is caught below by its
+  // centre looking white instead of coloured.
   const bright = samples.filter((c) => Math.min(...c) >= 252).length;
-  if (bright / samples.length > 0.6)
+  if (face !== 0 && bright / samples.length > 0.6)
     return "That picture is too bright or has glare. Move away from the light and tilt the cube a little.";
   if (Math.max(...samples.flatMap((c) => [...c])) <= 40)
     return "That picture is too dark. Find more light and try again.";
@@ -35,7 +37,8 @@ export function checkShot(
   const { hue, chroma } = hueChroma(centre);
   const expected = at(FAMILY_HUE, face);
   if (expected === null) {
-    if (chroma > 38)
+    // Warm light makes white look cream (yellowish, hue ~55-115) with some chroma; any other tint is the wrong side.
+    if (chroma > 55 || (chroma > 30 && (hue < 55 || hue > 115)))
       return "The centre of this side should be white, but it looks coloured. Check you're showing the right side, or reduce the coloured light.";
   } else {
     if (chroma < 18)

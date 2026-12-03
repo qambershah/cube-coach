@@ -60,6 +60,11 @@ export class ScanSession {
     if (validate3(c.cube).ok) return { cube: c.cube, doubtful: [], repaired: false };
     const fixed = repair3(c);
     if (fixed) return { cube: fixed.cube, doubtful: fixed.changed, repaired: true };
-    return { cube: c.cube, doubtful: c.doubtful, repaired: false };
+    // Not repairable: outline the unsure stickers plus the least certain few, so there is somewhere to start looking.
+    const weakest = Array.from({ length: c.cube.f.length }, (_, i) => i)
+      .filter((i) => i % 9 !== 4)
+      .sort((a, b) => (c.margin[a] ?? 0) - (c.margin[b] ?? 0))
+      .slice(0, 8);
+    return { cube: c.cube, doubtful: [...new Set([...c.doubtful, ...weakest])], repaired: false };
   }
 }
