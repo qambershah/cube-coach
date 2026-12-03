@@ -1,9 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "tsBuildInfoFile": "node_modules/.tmp/test.tsbuildinfo"
   },
-  "include": ["test", "vite.config.ts", "eslint.config.js"]
+  "include": ["test", "e2e", "vite.config.ts", "playwright.config.ts", "eslint.config.js"]
 }
