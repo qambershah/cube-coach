@@ -16,6 +16,7 @@ import {
 } from "./store.js";
 import { colourCounts } from "../core/index.js";
 import { GuidePanel } from "./guidepanel.js";
+import { ChallengePanel, type ChallengeOptions } from "./challengepanel.js";
 import { TimerPanel, type TimerOptions } from "./timerpanel.js";
 import { ScanPanel, browserCamera, type MediaSource } from "./scanpanel.js";
 
@@ -27,6 +28,7 @@ export function mountApp(
   store = new Store(initialState()),
   cameraSource: MediaSource = browserCamera,
   timerOptions: TimerOptions = {},
+  challengeOptions: ChallengeOptions = {},
 ): Store {
   const header = el("header", "top");
   header.append(el("h1", "title", "Cube Coach"));
@@ -47,6 +49,7 @@ export function mountApp(
   const modeButtons = [
     { id: "learn", label: "Learn" },
     { id: "timer", label: "Timer" },
+    { id: "challenge", label: "Challenge" },
   ].map((m) => {
     const b = el("button", "tab", m.label);
     b.type = "button";
@@ -156,8 +159,9 @@ export function mountApp(
     cubeView.render(guide.shown ?? store.state.cube, new Set(), guide.focus);
   });
   const timer = new TimerPanel(timerOptions);
+  const challenge = new ChallengePanel(challengeOptions);
   const main = el("main", "layout");
-  main.append(stage, guide.root, entry, status, timer.root);
+  main.append(stage, guide.root, entry, status, timer.root, challenge.root);
   const learnParts = [stage, entry, status];
   const setMode = (mode: string): void => {
     const learn = mode === "learn";
@@ -167,7 +171,8 @@ export function mountApp(
     else guide.refreshVisibility();
     sizeLabel.hidden = !learn;
     if (!learn && scan.isOpen) scan.close(); // never leave the camera on behind the timer
-    timer.visible = !learn;
+    timer.visible = mode === "timer";
+    challenge.visible = mode === "challenge";
     for (const b of modeButtons) b.setAttribute("aria-pressed", String(b.dataset["mode"] === mode));
   };
   for (const b of modeButtons) {
