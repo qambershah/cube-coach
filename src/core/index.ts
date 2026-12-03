@@ -12,3 +12,14 @@ export {
   type FixSuggestion,
 } from "./validate3.js";
 export { randomState3, randomMoves, seededRng, type Rng } from "./random.js";
+export { applyCubie, applyCubieAll, SOLVED_CUBIE } from "./cubiemoves.js";
+export {
+  completedStages,
+  detectStage,
+  nextStep,
+  solveAll,
+  STAGE_CODES,
+  type Step,
+  type Solution,
+} from "./solver3.js";
+export { describeMove, describeMoves } from "./english.js";
