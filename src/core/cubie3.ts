@@ -105,7 +105,25 @@ export function matchEdge(f: readonly [number, number]): PieceMatch {
 }
 
 /** Facelets (colour = face index) of a cubie state; inverse of reading pieces off a valid cube. */
+function isPermutation(p: readonly number[], len: number): boolean {
+  return (
+    p.length === len &&
+    new Set(p).size === len &&
+    p.every((v) => Number.isInteger(v) && v >= 0 && v < len)
+  );
+}
+
+/** Throws RangeError if the pieces are not a permutation with in-range orientations. */
 export function fromCubie(k: Cubie): Cube {
+  const oriOk = (o: readonly number[], len: number, mod: number): boolean =>
+    o.length === len && o.every((v) => Number.isInteger(v) && v >= 0 && v < mod);
+  if (
+    !isPermutation(k.cp, 8) ||
+    !isPermutation(k.ep, 12) ||
+    !oriOk(k.co, 8, 3) ||
+    !oriOk(k.eo, 12, 2)
+  )
+    throw new RangeError("invalid cubie state");
   const f = new Uint8Array(54);
   for (let i = 0; i < 8; i++) {
     const cf = at(CORNER_FACES, at(k.cp, i));

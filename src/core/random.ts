@@ -1,4 +1,5 @@
 import { at } from "./util.js";
+import { assertSize } from "./cube.js";
 import { fromCubie, permParity as parity } from "./cubie3.js";
 import type { Cube, Face, Move } from "./types.js";
 
@@ -47,15 +48,16 @@ export function randomState3(rng: Rng): Cube {
 
 /** Random move sequence: outer or wide turns, never two turns of the same axis in a row. */
 export function randomMoves(n: number, length: number, rng: Rng): Move[] {
+  assertSize(n);
+  if (!Number.isInteger(length) || length < 0 || length > 10_000)
+    throw new RangeError("bad scramble length");
   const out: Move[] = [];
   let lastAxis = -1;
-  while (out.length < length) {
-    const face = int(rng, 6) as Face;
-    const axis = face % 3;
-    if (axis === lastAxis) continue;
+  for (let i = 0; i < length; i++) {
+    const axis = lastAxis < 0 ? int(rng, 3) : (lastAxis + 1 + int(rng, 2)) % 3;
     lastAxis = axis;
     out.push({
-      face,
+      face: (axis + 3 * int(rng, 2)) as Face,
       lo: 1,
       hi: 1 + int(rng, Math.max(1, n >> 1)),
       turns: (1 + int(rng, 3)) as 1 | 2 | 3,

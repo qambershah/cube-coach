@@ -1,3 +1,4 @@
+import { assertCube, isValidSize } from "./cube.js";
 import { movePerm } from "./geometry.js";
 import type { Cube, Face, Move } from "./types.js";
 
@@ -6,6 +7,7 @@ export function isValidMove(n: number, m: Move): boolean {
   const t: number = m.turns;
   const turnsOk = t === 1 || t === 2 || t === 3;
   return (
+    isValidSize(n) &&
     turnsOk &&
     Number.isInteger(m.face) &&
     m.face >= 0 &&
@@ -19,6 +21,7 @@ export function isValidMove(n: number, m: Move): boolean {
 }
 
 export function apply(c: Cube, m: Move): Cube {
+  assertCube(c);
   if (!isValidMove(c.n, m)) throw new RangeError("invalid move for this cube size");
   const perm = movePerm(c.n, m.face, m.lo, m.hi, m.turns);
   const out = new Uint8Array(c.f.length);

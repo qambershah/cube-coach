@@ -1,4 +1,21 @@
-import type { Cube } from "./types.js";
+import { EMPTY, type Cube } from "./types.js";
+
+export const MAX_SIZE = 20;
+
+export function isValidSize(n: number): boolean {
+  return Number.isInteger(n) && n >= 1 && n <= MAX_SIZE;
+}
+
+export function assertSize(n: number): void {
+  if (!isValidSize(n))
+    throw new RangeError(`unsupported cube size ${String(n)} (1..${String(MAX_SIZE)})`);
+}
+
+/** Throws unless the cube has a supported size and exactly 6*n*n stickers. */
+export function assertCube(c: Cube): void {
+  assertSize(c.n);
+  if (c.f.length !== 6 * c.n * c.n) throw new RangeError("wrong number of stickers");
+}
 
 export function solved(n: number): Cube {
   if (!Number.isInteger(n) || n < 1 || n > 20)
@@ -10,7 +27,13 @@ export function solved(n: number): Cube {
 }
 
 export function fromFacelets(n: number, facelets: ArrayLike<number>): Cube {
+  assertSize(n);
   if (facelets.length !== 6 * n * n) throw new RangeError("wrong number of stickers");
+  for (let i = 0; i < facelets.length; i++) {
+    const v = facelets[i];
+    if (v === undefined || !Number.isInteger(v) || ((v < 0 || v > 5) && v !== EMPTY))
+      throw new RangeError(`sticker ${String(i)} must be a colour 0..5 or EMPTY`);
+  }
   return { n, f: Uint8Array.from(facelets) };
 }
 

@@ -1,5 +1,5 @@
 import { at } from "./util.js";
-import { equals } from "./cube.js";
+import { assertCube, equals } from "./cube.js";
 import { centreColour } from "./orient.js";
 import {
   CORNER_STICKERS,
@@ -23,6 +23,7 @@ export type Validation =
   | { readonly ok: false; readonly issues: readonly Issue[] };
 
 export function validate3(c: Cube): Validation {
+  assertCube(c);
   if (c.n !== 3) throw new RangeError("validate3 needs a 3x3");
   const f = c.f;
 

@@ -24,7 +24,7 @@ function turnsOf(suffix: string | undefined): 1 | 2 | 3 {
 
 /**
  * WCA notation: R, R', R2, Rw (layers 1-2), 3Rw (1-3), 2R (layer 2 only), 2-3Rw (layers 2-3),
- * and whole-cube x y z. Slice moves M/E/S are not supported.
+ * and whole-cube x y z. "2-3R" (without w) is accepted as layers 2-3. Slice moves M/E/S are not supported.
  */
 export function parse(input: string, n: number): Move[] {
   if (input.length > MAX_INPUT) throw new ParseError("input too long", 0, input.slice(0, 20));
@@ -44,7 +44,7 @@ export function parse(input: string, n: number): Move[] {
     if (!mv) {
       const why = /^[MES]/.test(tok)
         ? "slice moves are not supported"
-        : /^[urfdlb]/.test(tok)
+        : /^[urfdlb]w?[2']*$/.test(tok)
           ? "lowercase wide moves are not supported, write Rw"
           : "unknown move";
       throw new ParseError(why, pos, tok);

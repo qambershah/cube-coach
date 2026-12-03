@@ -5,6 +5,7 @@ import {
   apply,
   applyAll,
   clone,
+  fromFacelets,
   key,
   toCubie,
   type Move,
@@ -202,5 +203,39 @@ describe("review fixes", () => {
     const c = clone(solved(3));
     c.f[5] = 3;
     expect(toCubie(c)).toBeNull();
+  });
+});
+
+describe("input hardening", () => {
+  it("rejects bad sizes and bad sticker values", () => {
+    expect(() => fromFacelets(0, [])).toThrow(RangeError);
+    expect(() => fromFacelets(21, new Array<number>(6 * 21 * 21).fill(0))).toThrow(RangeError);
+    for (const bad of [-1, 300, 1.5, Number.NaN, 6]) {
+      const f = new Array<number>(54).fill(0);
+      f[3] = bad;
+      expect(() => fromFacelets(3, f)).toThrow(RangeError);
+    }
+    expect(() => fromFacelets(3, new Array<number>(54).fill(EMPTY))).not.toThrow();
+  });
+  it("rejects cubes with the wrong sticker count", () => {
+    const short: Cube = { n: 3, f: new Uint8Array(60) };
+    expect(() => validate3(short)).toThrow(RangeError);
+    expect(() => apply(short, { face: 0, lo: 1, hi: 1, turns: 1 })).toThrow(RangeError);
+  });
+  it("randomMoves refuses silly lengths; fromCubie refuses impossible pieces", () => {
+    expect(() => randomMoves(3, Number.POSITIVE_INFINITY, seededRng(1))).toThrow(RangeError);
+    expect(randomMoves(3, 50, seededRng(1))).toHaveLength(50);
+    expect(() =>
+      fromCubie({
+        cp: [0, 0, 2, 3, 4, 5, 6, 7],
+        co: Array<number>(8).fill(0),
+        ep: Array.from({ length: 12 }, (_, i) => i),
+        eo: Array<number>(12).fill(0),
+      }),
+    ).toThrow(RangeError);
+  });
+  it("orientationMoves is null for opposite colours; centreColour needs odd sizes", () => {
+    expect(orientationMoves(solved(3), 0, 3)).toBeNull();
+    expect(() => orientationMoves(solved(4), 0, 2)).toThrow(RangeError);
   });
 });
