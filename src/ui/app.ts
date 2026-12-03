@@ -10,16 +10,22 @@ import {
   initialState,
   paint,
   resize,
+  scanned,
   select,
   solvedState,
 } from "./store.js";
 import { colourCounts } from "../core/index.js";
 import { GuidePanel } from "./guidepanel.js";
+import { ScanPanel, browserCamera, type MediaSource } from "./scanpanel.js";
 
 const SIZES = [2, 3, 4, 5, 6, 7] as const;
 
 /** Builds the whole page into `root` and keeps it in sync with the store. */
-export function mountApp(root: HTMLElement, store = new Store(initialState())): Store {
+export function mountApp(
+  root: HTMLElement,
+  store = new Store(initialState()),
+  cameraSource: MediaSource = browserCamera,
+): Store {
   const header = el("header", "top");
   header.append(el("h1", "title", "Cube Coach"));
   const sizeLabel = el("label", "size", "Cube size ");
@@ -88,10 +94,16 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
   const actions = el("div", "actions");
   const camera = el("button", "action camera", "Scan with camera");
   camera.type = "button";
-  camera.setAttribute("aria-disabled", "true");
-  camera.setAttribute("aria-describedby", "camera-note");
-  const cameraNote = el("span", "note", "(coming soon)");
+  const cameraNote = el("span", "note", "");
   cameraNote.id = "camera-note";
+  camera.setAttribute("aria-describedby", "camera-note");
+  const scan = new ScanPanel(cameraSource, (cube, doubtful) => {
+    store.update((s) => scanned(s, cube, doubtful));
+  });
+  camera.addEventListener("click", () => {
+    if (camera.getAttribute("aria-disabled") === "true") return;
+    void scan.open(store.state.cube.n);
+  });
   const example = el("button", "action", "Try an example");
   example.type = "button";
   let seed = 1;
@@ -119,7 +131,7 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
   const statusList = el("ul", "status-list");
   status.append(statusText, statusList, announce);
 
-  entry.append(hint, actions, palette, net.root);
+  entry.append(hint, actions, scan.root, palette, net.root);
   const guide = new GuidePanel(store, cubeView, () => {
     cubeView.render(guide.shown ?? store.state.cube, new Set(), guide.focus);
   });
@@ -134,8 +146,25 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
   let lastKind = "";
   const render = (): void => {
     const { cube, selected } = store.state;
-    const st = analyse(cube);
-    const marks = new Set(st.highlights);
+    const base = analyse(cube);
+    const { doubt } = store.state;
+    const st =
+      doubt.size > 0 && base.kind !== "empty"
+        ? {
+            ...base,
+            details: [
+              `The camera had trouble reading ${String(doubt.size)} sticker${doubt.size === 1 ? "" : "s"} (outlined). Compare ${doubt.size === 1 ? "it" : "them"} with your cube and tap to fix.`,
+              ...base.details,
+            ],
+          }
+        : base;
+    const marks = new Set([...st.highlights, ...doubt]);
+    const canScan = cube.n % 2 === 1;
+    camera.setAttribute("aria-disabled", String(!canScan));
+    cameraNote.textContent = canScan
+      ? ""
+      : "(works for 3x3, 5x5, 7x7; even sizes can't use the centres)";
+    if (!canScan && scan.isOpen) scan.close();
     guide.sync(cube, st.kind === "ok" && cube.n === 3);
     cubeView.render(guide.shown ?? cube, marks, guide.focus);
     net.render(cube, marks, guide.focus);

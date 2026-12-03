@@ -12,6 +12,8 @@ export interface AppState {
   readonly cube: Cube;
   /** Colour id chosen in the palette. */
   readonly selected: number;
+  /** Stickers the camera scan was unsure about; they're outlined until the user taps them. */
+  readonly doubt: ReadonlySet<number>;
 }
 
 /** Index of the centre sticker of a face on an odd-sized cube, or -1 (even sizes have no fixed centres). */
@@ -36,7 +38,7 @@ export function emptyCube(n: number): Cube {
 }
 
 export function initialState(n = 3): AppState {
-  return { cube: emptyCube(n), selected: 0 };
+  return { cube: emptyCube(n), selected: 0, doubt: new Set() };
 }
 
 export function paint(state: AppState, index: number): AppState {
@@ -45,7 +47,10 @@ export function paint(state: AppState, index: number): AppState {
   if (isCentre(cube.n, index) || cube.f[index] === state.selected) return state;
   const f = cube.f.slice();
   f[index] = state.selected;
-  return { ...state, cube: { n: cube.n, f } };
+  const doubt = state.doubt.has(index)
+    ? new Set([...state.doubt].filter((i) => i !== index))
+    : state.doubt;
+  return { ...state, cube: { n: cube.n, f }, doubt };
 }
 
 export function select(state: AppState, colour: number): AppState {
@@ -53,22 +58,27 @@ export function select(state: AppState, colour: number): AppState {
 }
 
 export function resize(state: AppState, n: number): AppState {
-  return n === state.cube.n ? state : { ...state, cube: emptyCube(n) };
+  return n === state.cube.n ? state : { ...state, cube: emptyCube(n), doubt: new Set() };
 }
 
 export function clearAll(state: AppState): AppState {
-  return { ...state, cube: emptyCube(state.cube.n) };
+  return { ...state, cube: emptyCube(state.cube.n), doubt: new Set() };
 }
 
 export function solvedState(state: AppState): AppState {
-  return { ...state, cube: solved(state.cube.n) };
+  return { ...state, cube: solved(state.cube.n), doubt: new Set() };
 }
 
 /** A random scrambled cube to try the app with (not used for scrambles in the timer). */
 export function exampleState(state: AppState, seed: number): AppState {
   const n = state.cube.n;
   const moves = randomMoves(n, n === 2 ? 11 : 20 + 5 * (n - 3), seededRng(seed));
-  return { ...state, cube: applyAll(solved(n), moves) };
+  return { ...state, cube: applyAll(solved(n), moves), doubt: new Set() };
+}
+
+/** Show the result of a camera scan, outlining the stickers it was unsure about. */
+export function scanned(state: AppState, cube: Cube, doubt: readonly number[]): AppState {
+  return { ...state, cube, doubt: new Set(doubt) };
 }
 
 export function filledCount(cube: Cube): number {

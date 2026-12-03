@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { movePerm } from "../src/core/geometry.js";
 import { parse } from "../src/core/index.js";
+import { FIXTURE_GRID } from "../playwright.config.js";
 
 /** Collects console errors and CSP violations so any of them fails the test. */
 async function watch(page: Page): Promise<string[]> {
@@ -450,4 +451,114 @@ test("Clear, Solved cube and Try an example in the middle of a turn also leave t
     await expect(page.locator(".layer")).toHaveCount(0);
     expect(await matches(), name).toBe(true);
   }
+});
+
+test("camera scan: six guided shots fill the cube, marking what it was unsure about", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.locator(".scan")).toBeVisible();
+  await expect(page.locator(".scan-title")).toContainText("Shot 1 of 6: Front");
+  await expect(page.getByRole("button", { name: "Capture this side" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  await page.waitForFunction(() => document.querySelector("video")?.readyState === 4);
+  const titles = ["Right", "Back", "Left", "Top", "Bottom"];
+  for (const t of titles) {
+    await page.getByRole("button", { name: "Capture this side" }).click();
+    await expect(page.locator(".scan-title")).toContainText(t);
+  }
+  await page.getByRole("button", { name: "Capture this side" }).click();
+  await expect(page.locator(".scan")).toBeHidden();
+  // every sticker now has a colour, and the status explains the result (the fake picture is not a real cube)
+  const empty = await page.locator('button.sticker[data-c="255"]').count();
+  expect(empty).toBe(0);
+  await expect(page.locator(".status-text")).not.toHaveText(/still to enter/);
+  expect(problems).toEqual([]);
+});
+
+test("camera scan can be cancelled and retaken", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.getByRole("button", { name: "Capture this side" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("button", { name: "Retake previous" })).toBeDisabled();
+  await page.getByRole("button", { name: "Capture this side" }).click();
+  await expect(page.getByRole("button", { name: "Retake previous" })).toBeEnabled();
+  await page.getByRole("button", { name: "Retake previous" }).click();
+  await expect(page.locator(".scan-title")).toContainText("Shot 1 of 6");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".scan")).toBeHidden();
+  // the camera light is off again: no live tracks
+  const live = await page.evaluate(() => document.querySelector("video")?.srcObject === null);
+  expect(live).toBe(true);
+});
+
+test("scanning is offered for odd sizes only", async ({ page }) => {
+  await page.goto("/");
+  await page.selectOption("#size", "4");
+  await expect(page.getByRole("button", { name: "Scan with camera" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await page.selectOption("#size", "5");
+  await expect(page.getByRole("button", { name: "Scan with camera" })).toHaveAttribute(
+    "aria-disabled",
+    "false",
+  );
+});
+
+test("a blocked camera shows a plain explanation and keeps tap entry available", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException("denied", "NotAllowedError"));
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.locator(".scan-message")).toContainText(/camera is blocked/i);
+  await expect(page.locator("button.sticker").first()).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".scan")).toBeHidden();
+});
+
+test("the camera picture is sampled where the overlay says, in reading order (known 3x3 test picture)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.getByRole("button", { name: "Capture this side" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  await page.waitForFunction(() => document.querySelector("video")?.readyState === 4);
+  await page.getByRole("button", { name: "Capture this side" }).click();
+  const got = await page
+    .locator('.scan-preview[data-taken="true"] i')
+    .evaluateAll((els) =>
+      els.map((e) => (e as HTMLElement).style.background.match(/\d+/g)?.map(Number) ?? []),
+    );
+  expect(got).toHaveLength(9);
+  // The video codec shifts colours a little, so match each cell to its nearest test colour instead of exact values.
+  const nearest = (rgb: number[]): number => {
+    let best = 0;
+    let bestD = Infinity;
+    FIXTURE_GRID.forEach((c, k) => {
+      const d = Math.hypot((rgb[0] ?? 0) - c[0], (rgb[1] ?? 0) - c[1], (rgb[2] ?? 0) - c[2]);
+      if (d < bestD) {
+        bestD = d;
+        best = k;
+      }
+    });
+    expect(bestD).toBeLessThan(45);
+    return best;
+  };
+  got.forEach((rgb, i) => {
+    const want = FIXTURE_GRID[i] ?? [0, 0, 0];
+    const picked = FIXTURE_GRID[nearest(rgb)] ?? [0, 0, 0];
+    expect(picked, `cell ${String(i)} (reading order, not mirrored or flipped)`).toEqual(want);
+  });
 });
