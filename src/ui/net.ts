@@ -20,6 +20,7 @@ export class NetView {
   private buttons: HTMLButtonElement[] = [];
   private last: Uint8Array | null = null;
   private lastMarks: ReadonlySet<number> = new Set();
+  private lastFocus: ReadonlySet<number> = new Set();
 
   constructor(private readonly onTap: (index: number) => void) {
     this.tabs.setAttribute("role", "group");
@@ -82,17 +83,29 @@ export class NetView {
     this.syncTabs();
   }
 
-  render(cube: Cube, highlights: ReadonlySet<number>): void {
+  render(
+    cube: Cube,
+    highlights: ReadonlySet<number>,
+    focus: ReadonlySet<number> = new Set(),
+  ): void {
     if (cube.n !== this.n) this.build(cube.n);
     const n = cube.n;
     const prev = this.last;
     this.buttons.forEach((b, i) => {
       const c = cube.f[i] ?? 255;
       const marked = highlights.has(i);
-      if (prev && prev[i] === c && this.lastMarks.has(i) === marked) return; // nothing changed here
+      const focused = focus.has(i);
+      if (
+        prev &&
+        prev[i] === c &&
+        this.lastMarks.has(i) === marked &&
+        this.lastFocus.has(i) === focused
+      )
+        return;
       b.dataset["c"] = String(c);
       b.textContent = colourLetter(c);
       b.classList.toggle("bad", marked);
+      b.classList.toggle("focus", focused);
       const locked = isCentre(n, i);
       b.classList.toggle("locked", locked);
       b.disabled = locked;
@@ -105,5 +118,6 @@ export class NetView {
     });
     this.last = cube.f.slice();
     this.lastMarks = new Set(highlights);
+    this.lastFocus = new Set(focus);
   }
 }
