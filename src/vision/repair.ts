@@ -27,13 +27,13 @@ export function repair3(c: Classification): Repaired | null {
   const cost = (i: number, to: number): number =>
     at(at(distances, i), to) - at(at(distances, i), at(cube.f, i));
 
-  let best: { cost: number; changes: [number, number][] } | null = null;
+  const found: { best: { cost: number; changes: [number, number][] } | null } = { best: null };
   const tryChange = (changes: [number, number][]): void => {
     const total = changes.reduce((s, [i, to]) => s + cost(i, to), 0);
-    if (best && total >= best.cost) return;
+    if (found.best && total >= found.best.cost) return;
     const f = cube.f.slice();
     for (const [i, to] of changes) f[i] = to;
-    if (validate3({ n: 3, f }).ok) best = { cost: total, changes };
+    if (validate3({ n: 3, f }).ok) found.best = { cost: total, changes };
   };
   for (let x = 0; x < cands.length; x++)
     for (let y = x + 1; y < cands.length; y++) {
@@ -47,7 +47,7 @@ export function repair3(c: Classification): Repaired | null {
           [j, a],
         ]);
     }
-  if (!best) {
+  if (!found.best) {
     for (let x = 0; x < cands.length; x++)
       for (let y = x + 1; y < cands.length; y++)
         for (let z = y + 1; z < cands.length; z++) {
@@ -70,11 +70,12 @@ export function repair3(c: Classification): Repaired | null {
           ]);
         }
   }
+  const best = found.best;
   if (!best) return null;
   const fixed = cube.f.slice();
-  for (const [i, to] of (best as { changes: [number, number][] }).changes) fixed[i] = to;
+  for (const [i, to] of best.changes) fixed[i] = to;
   return {
     cube: { n: 3, f: fixed },
-    changed: (best as { changes: [number, number][] }).changes.map(([i]) => i),
+    changed: best.changes.map(([i]) => i),
   };
 }
