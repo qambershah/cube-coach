@@ -26,6 +26,8 @@
     --line: #333945;
     --accent: #7aa2ff;
     --c255: #2a2f3a;
+    --ok: #4ade80;
+    --bad: #fb7185;
   }
 }
 * {
@@ -646,12 +648,18 @@ select:focus-visible {
   user-select: none;
   -webkit-user-select: none;
 }
+.timer-face {
+  -webkit-touch-callout: none;
+}
+/* Not colour alone: holding is dashed, ready is solid and thick. */
 .timer-face[data-state="holding"] {
   border-color: var(--bad);
+  border-style: dashed;
   color: var(--bad);
 }
 .timer-face[data-state="ready"] {
   border-color: var(--ok);
+  border-width: 6px;
   color: var(--ok);
 }
 .timer-face[data-state="running"] {

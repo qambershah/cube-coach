@@ -166,6 +166,7 @@ export function mountApp(
     if (!learn) guide.root.hidden = true;
     else guide.refreshVisibility();
     sizeLabel.hidden = !learn;
+    if (!learn && scan.isOpen) scan.close(); // never leave the camera on behind the timer
     timer.visible = !learn;
     for (const b of modeButtons) b.setAttribute("aria-pressed", String(b.dataset["mode"] === mode));
   };

@@ -141,6 +141,61 @@ describe("timer panel", () => {
     for (let i = 0; i < 5; i++) solve(ctx, 5000 + i * 100);
     expect(ctx.panel.root.querySelector(".timer-stats")?.textContent).not.toMatch(/Average of 5—/);
   });
+  it("leaving the timer in the middle of a run discards it, and the run cannot be finished unseen", () => {
+    const ctx = make();
+    space("keydown");
+    ctx.clock.t += 400;
+    space("keyup"); // running
+    ctx.clock.t += 5000;
+    ctx.panel.visible = false;
+    expect(ctx.panel.root.querySelector(".timer-notice")?.textContent).toMatch(/discarded/);
+    ctx.clock.t += 60_000;
+    ctx.panel.visible = true;
+    expect(face(ctx.panel).textContent).toBe("0.00");
+    space("keydown");
+    ctx.clock.t += 400;
+    space("keyup");
+    ctx.clock.t += 2000;
+    space("keydown");
+    space("keyup");
+    expect(ctx.panel.count).toBe(1);
+    expect(face(ctx.panel).textContent).toBe("2.00"); // only the time since the new start
+  });
+  it("losing focus while holding does not arm or start the timer", () => {
+    const ctx = make();
+    space("keydown");
+    ctx.clock.t += 400;
+    window.dispatchEvent(new Event("blur"));
+    space("keyup");
+    ctx.clock.t += 3000;
+    expect(face(ctx.panel).dataset["state"]).toBe("idle");
+    expect(ctx.panel.count).toBe(0);
+  });
+  it("the big button tells screen readers its state in words", () => {
+    const ctx = make();
+    expect(face(ctx.panel).getAttribute("aria-label")).toMatch(/Hold to get ready/);
+    space("keydown");
+    ctx.clock.t += 400;
+    face(ctx.panel).dispatchEvent(new Event("blur"));
+    ctx.panel.visible = true;
+    space("keyup");
+    expect(face(ctx.panel).getAttribute("aria-label")).toMatch(/Running|Hold/);
+  });
+  it("+2 targets the solve it was shown for, and clearing removes the result line", () => {
+    const ctx = make();
+    solve(ctx, 10_000);
+    const penalty = [
+      ...ctx.panel.root.querySelectorAll<HTMLButtonElement>(".timer-after button"),
+    ].find((b) => b.textContent === "+2");
+    penalty?.click();
+    expect(ctx.panel.root.querySelector(".timer-result")?.textContent).toMatch(/12\.00\+/);
+    const clear = [
+      ...ctx.panel.root.querySelectorAll<HTMLButtonElement>(".timer-tools button"),
+    ].find((b) => /Clear/.test(b.textContent));
+    clear?.click();
+    clear?.click();
+    expect(ctx.panel.root.querySelector(".timer-result")).toBeNull();
+  });
   it("hostile saved data is ignored", () => {
     const ctx = make(memory('{"solves":[{"id":"<img onerror=alert(1)>","ms":"x"}]}'));
     expect(ctx.panel.count).toBe(0);

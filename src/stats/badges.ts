@@ -86,7 +86,7 @@ export const BADGES: readonly Badge[] = [
       const t = forSize(s, 3);
       let run = 0;
       for (const x of t) {
-        run = effective(x) < 120_000 ? run + 1 : 0;
+        run = effective(x) >= MIN_PLAUSIBLE_MS && effective(x) < 120_000 ? run + 1 : 0;
         if (run >= 5) return true;
       }
       return false;

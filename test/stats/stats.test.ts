@@ -128,6 +128,8 @@ describe("badges", () => {
     expect(earnedIds(Array.from({ length: 5 }, () => solve(90_000))).has("five-in-a-row")).toBe(
       true,
     );
+    const accidental = Array.from({ length: 5 }, () => solve(300));
+    expect(earnedIds(accidental).has("five-in-a-row")).toBe(false); // five accidental taps are not a streak
     const broken = [90_000, 90_000, 200_000, 90_000, 90_000].map((t) => solve(t));
     expect(earnedIds(broken).has("five-in-a-row")).toBe(false);
     expect(new Set(BADGES.map((b) => b.id)).size).toBe(BADGES.length);
@@ -155,6 +157,22 @@ describe("timer machine", () => {
     t.press(0);
     t.release(100);
     expect(t.state).toBe("idle");
+  });
+  it("an interrupted press (cancel, blur, hidden tab) never starts a run, even once it is ready", () => {
+    const t = new TimerMachine();
+    t.press(0);
+    t.tick(HOLD_MS + 50);
+    expect(t.state).toBe("ready");
+    t.cancel();
+    expect(t.state).toBe("idle");
+    t.release(5000); // the late release must not start anything
+    expect(t.state).toBe("idle");
+    // cancel leaves a running timer alone
+    t.press(6000);
+    t.release(6400);
+    expect(t.state).toBe("running");
+    t.cancel();
+    expect(t.state).toBe("running");
   });
   it("another run after a stop needs a fresh hold; reset clears the time", () => {
     const t = new TimerMachine();
@@ -234,6 +252,15 @@ describe("storage", () => {
       "penalty",
       "scramble",
     ]);
+  });
+  it("when an import has too many solves, the newest are kept", () => {
+    const huge = Array.from({ length: MAX_SOLVES + 20 }, (_, i) =>
+      solve(1000, { id: `n${String(i)}`, at: i }),
+    );
+    const parsed = parseSolves(JSON.stringify(huge));
+    expect(parsed).toHaveLength(MAX_SOLVES);
+    expect(parsed[parsed.length - 1]?.id).toBe(`n${String(MAX_SOLVES + 19)}`);
+    expect(parsed[0]?.id).toBe("n20");
   });
   it("accepts both a bare list and the saved format; caps the size", () => {
     const list = Array.from({ length: 20 }, () => solve(1000));

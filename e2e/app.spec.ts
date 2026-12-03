@@ -826,3 +826,25 @@ test("switching between Learn and Timer keeps both working and nothing sticks ou
   await page.getByRole("button", { name: "Learn", exact: true }).click();
   await expect(page.locator(".guide")).toBeVisible();
 });
+
+test("timer: switching to Learn mid-run discards the run; Space works right after opening the Timer; the camera is off", async ({
+  page,
+}) => {
+  await useCanvasCamera(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.locator(".scan")).toBeVisible();
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await expect(page.locator(".scan")).toBeHidden(); // leaving Learn closes the camera
+  // Space works straight away (focus is on the timer)
+  await page.keyboard.down("Space");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "ready");
+  await page.keyboard.up("Space");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "running");
+  await page.getByRole("button", { name: "Learn", exact: true }).click();
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "idle");
+  await expect(page.locator(".timer-face")).toHaveText("0.00");
+  await expect(page.locator(".timer-stats")).toContainText("Solves0");
+});

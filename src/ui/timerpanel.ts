@@ -96,6 +96,7 @@ export class TimerPanel {
     newBtn.type = "button";
     newBtn.addEventListener("click", () => {
       this.newScramble();
+      this.face.focus({ preventScroll: true });
     });
     const head = el("div", "timer-head");
     head.append(el("h2", "timer-title", "Timer"), sizeLabel);
@@ -112,6 +113,7 @@ export class TimerPanel {
     this.hint.textContent =
       "Hold the big button (or Space) until it turns green, then let go to start. Press it again to stop.";
     this.wireInput();
+    this.wireInterruptions();
 
     this.clearBtn.type = "button";
     this.clearBtn.addEventListener("click", () => {
@@ -123,6 +125,7 @@ export class TimerPanel {
       this.clearArmed = false;
       this.clearBtn.textContent = "Clear all solves";
       this.solves = [];
+      this.after.replaceChildren();
       this.persist();
       this.machine.reset();
       this.showTime();
@@ -167,12 +170,26 @@ export class TimerPanel {
     );
     this.newScramble();
     this.renderStats();
+    this.paint();
   }
 
   /** Show or hide the panel. */
   set visible(v: boolean) {
     this.root.hidden = !v;
-    if (!v) this.stopLoop();
+    if (!v) {
+      this.stopLoop();
+      // Leaving the timer abandons any run in progress: it must not keep counting unseen.
+      const s = this.machine.state;
+      if (s === "running" || s === "holding" || s === "ready") {
+        this.machine.reset();
+        this.notice.textContent =
+          "Timer stopped: the run was discarded because you left the timer.";
+      }
+      this.paint();
+    } else {
+      this.paint();
+      this.face.focus({ preventScroll: true }); // so Space works straight away
+    }
   }
 
   get count(): number {
@@ -192,6 +209,9 @@ export class TimerPanel {
       if (!e.isPrimary) return;
       this.up();
     };
+    this.face.addEventListener("contextmenu", (e) => {
+      e.preventDefault(); // a long press must not open a menu over the timer
+    });
     this.face.addEventListener("pointerup", up);
     this.face.addEventListener("pointercancel", (e) => {
       if (e.isPrimary) this.cancelHold();
@@ -206,6 +226,19 @@ export class TimerPanel {
       if (e.code !== "Space" || this.root.hidden || !this.spaceApplies(e)) return;
       e.preventDefault();
       this.up();
+    });
+  }
+
+  /** Losing the page (focus lost, tab hidden) while holding must not arm or start anything. */
+  private wireInterruptions(): void {
+    const interrupt = (): void => {
+      this.machine.cancel();
+      if (this.machine.state !== "running") this.stopLoop();
+      this.paint();
+    };
+    window.addEventListener("blur", interrupt);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) interrupt();
     });
   }
 
@@ -235,7 +268,7 @@ export class TimerPanel {
   }
 
   private cancelHold(): void {
-    this.machine.release(0); // too early: back to idle
+    this.machine.cancel();
     this.stopLoop();
     this.paint();
   }
@@ -260,8 +293,17 @@ export class TimerPanel {
   }
 
   private paint(): void {
-    this.face.dataset["state"] = this.machine.state;
     this.showTime();
+    const state = this.machine.state;
+    this.face.dataset["state"] = state;
+    const label: Record<string, string> = {
+      idle: "Timer. Hold to get ready.",
+      holding: "Keep holding until it is ready.",
+      ready: "Ready. Let go to start.",
+      running: "Running. Press to stop.",
+      stopped: "Stopped. Hold to get ready for the next solve.",
+    };
+    this.face.setAttribute("aria-label", `${label[state] ?? "Timer"} ${this.face.textContent}`);
   }
 
   private showTime(): void {
@@ -306,6 +348,7 @@ export class TimerPanel {
     this.newScramble();
     this.renderStats();
     this.renderAfter(
+      solve,
       pb,
       earned.map((b) => b.title),
     );
@@ -315,19 +358,21 @@ export class TimerPanel {
     return this.solves[this.solves.length - 1];
   }
 
-  private setPenalty(p: Penalty): void {
-    const last = this.last();
-    if (!last) return;
-    const updated: Solve = { ...last, penalty: last.penalty === p ? "none" : p };
-    this.solves = [...this.solves.slice(0, -1), updated];
+  private setPenalty(id: string, p: Penalty): void {
+    const i = this.solves.findIndex((s) => s.id === id);
+    const target = this.solves[i];
+    if (!target) return;
+    const updated: Solve = { ...target, penalty: target.penalty === p ? "none" : p };
+    this.solves = [...this.solves.slice(0, i), updated, ...this.solves.slice(i + 1)];
     this.persist();
     this.renderStats();
-    this.renderAfter(false, []);
+    this.renderAfter(updated, false, []);
+    this.face.focus({ preventScroll: true });
   }
 
-  private deleteLast(): void {
-    if (!this.last()) return;
-    this.solves = this.solves.slice(0, -1);
+  private deleteSolve(id: string): void {
+    if (!this.solves.some((s) => s.id === id)) return;
+    this.solves = this.solves.filter((s) => s.id !== id);
     this.persist();
     this.machine.reset();
     this.paint();
@@ -342,10 +387,8 @@ export class TimerPanel {
       : "";
   }
 
-  private renderAfter(pb: boolean, badges: readonly string[]): void {
-    const last = this.last();
+  private renderAfter(last: Solve, pb: boolean, badges: readonly string[]): void {
     this.after.replaceChildren();
-    if (!last) return;
     const line = el("p", "timer-result", `${formatSolve(last)}${pb ? " · personal best!" : ""}`);
     this.after.append(line);
     if (badges.length)
@@ -358,13 +401,13 @@ export class TimerPanel {
       row.append(b);
     };
     mk(last.penalty === "+2" ? "Remove +2" : "+2", () => {
-      this.setPenalty("+2");
+      this.setPenalty(last.id, "+2");
     });
     mk(last.penalty === "dnf" ? "Remove DNF" : "DNF", () => {
-      this.setPenalty("dnf");
+      this.setPenalty(last.id, "dnf");
     });
     mk("Delete", () => {
-      this.deleteLast();
+      this.deleteSolve(last.id);
     });
     this.after.append(row);
   }
@@ -422,7 +465,7 @@ export class TimerPanel {
     a.remove();
     setTimeout(() => {
       URL.revokeObjectURL(url);
-    }, 1000);
+    }, 10_000);
   }
 
   private async importFrom(input: HTMLInputElement): Promise<void> {
@@ -433,13 +476,21 @@ export class TimerPanel {
       this.notice.textContent = "That file is too big to be a solves export.";
       return;
     }
-    const incoming = parseSolves(await file.text());
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      this.notice.textContent = "That file couldn't be read.";
+      return;
+    }
+    const incoming = parseSolves(text);
     if (incoming.length === 0) {
       this.notice.textContent = "No solves were found in that file.";
       return;
     }
     const before = this.solves.length;
     this.solves = merge(this.solves, incoming);
+    this.after.replaceChildren();
     this.persist();
     this.renderStats();
     if (!this.saveFailed)

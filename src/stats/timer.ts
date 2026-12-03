@@ -63,6 +63,13 @@ export class TimerMachine {
     }
   }
 
+  /** The press was interrupted (touch cancelled, focus lost, tab hidden): abandon a hold, never start a run. */
+  cancel(): void {
+    if (this.st === "holding" || this.st === "ready")
+      this.st = this.elapsedMs > 0 ? "stopped" : "idle";
+    this.swallowRelease = false;
+  }
+
   /** Forget the last time (new scramble, deleted solve). */
   reset(): void {
     this.st = "idle";

@@ -57,9 +57,10 @@ export function parseSolves(text: string): Solve[] {
         scramble: v.scramble,
         penalty: v.penalty,
       });
-      if (out.length >= MAX_SOLVES) break;
     }
-    return out;
+    // Keep the newest if there are too many (the same rule merge() uses).
+    out.sort((a, b) => a.at - b.at);
+    return out.slice(Math.max(0, out.length - MAX_SOLVES));
   } catch {
     return [];
   }
