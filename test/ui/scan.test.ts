@@ -30,6 +30,7 @@ describe("scan session", () => {
     expect(session.done).toBe(true);
     const res = session.result();
     expect([...res.cube.f]).toEqual([...cube.f]);
+    expect(res.doubtful).toEqual([]); // a possible cube needs no double-checking
   });
   it("can retake the previous shot and refuses bad input", () => {
     const session = new ScanSession(3);

@@ -7,6 +7,8 @@ export interface Classification {
   readonly cube: Cube;
   /** Per sticker: distance to the next-best colour minus distance to the chosen one (bigger = surer). */
   readonly margin: readonly number[];
+  /** Per sticker: distance to each of the six colours (empty for centres). Lets a repair step try the runner-up colour. */
+  readonly distances: readonly (readonly number[])[];
   /** Stickers the user should double-check (assigned colour differs from the nearest, or too close to call). */
   readonly doubtful: readonly number[];
 }
@@ -129,5 +131,9 @@ export function classify(n: number, faces: readonly (readonly Rgb[])[]): Classif
     margin[index] = m;
     if (nearest !== colour || m < MIN_MARGIN) doubtful.push(index);
   });
-  return { cube: { n, f }, margin, doubtful };
+  const distances: number[][] = Array.from({ length: 6 * area }, () => []);
+  stickers.forEach(({ face, k }, s) => {
+    distances[face * area + k] = at(dist, s);
+  });
+  return { cube: { n, f }, margin, distances, doubtful };
 }

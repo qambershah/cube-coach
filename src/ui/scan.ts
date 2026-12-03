@@ -1,4 +1,6 @@
-import { classify, type Classification } from "../vision/classify.js";
+import { validate3, type Cube } from "../core/index.js";
+import { classify } from "../vision/classify.js";
+import { repair3 } from "../vision/repair.js";
 import type { Rgb } from "../vision/color.js";
 import { SCAN_STEPS, type ScanStep } from "../vision/sequence.js";
 
@@ -46,8 +48,18 @@ export class ScanSession {
     if (s) this.shots[s.face] = null;
   }
 
-  result(): Classification {
+  /**
+   * The scanned cube and the stickers worth double-checking. A possible cube (valid 3x3) is almost always
+   * right, so nothing is outlined; an impossible one is repaired where a swap of colours among the least
+   * certain stickers makes it possible (those stickers are outlined), otherwise the doubtful ones are outlined.
+   */
+  result(): { cube: Cube; doubtful: readonly number[]; repaired: boolean } {
     if (!this.done) throw new Error("scan not finished");
-    return classify(this.n, this.shots as (readonly Rgb[])[]);
+    const c = classify(this.n, this.shots as (readonly Rgb[])[]);
+    if (this.n !== 3) return { cube: c.cube, doubtful: c.doubtful, repaired: false };
+    if (validate3(c.cube).ok) return { cube: c.cube, doubtful: [], repaired: false };
+    const fixed = repair3(c);
+    if (fixed) return { cube: fixed.cube, doubtful: fixed.changed, repaired: true };
+    return { cube: c.cube, doubtful: c.doubtful, repaired: false };
   }
 }
