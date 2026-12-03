@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { movePerm } from "../src/core/geometry.js";
-import { parse, randomState3, seededRng } from "../src/core/index.js";
+import { invert, parse, randomState3, seededRng } from "../src/core/index.js";
 import { SCAN_STEPS } from "../src/vision/sequence.js";
 import { TYPICAL_RGB } from "../src/vision/color.js";
 import { FIXTURE_GRID } from "../playwright.config.js";
@@ -847,4 +847,75 @@ test("timer: switching to Learn mid-run discards the run; Space works right afte
   await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "idle");
   await expect(page.locator(".timer-face")).toHaveText("0.00");
   await expect(page.locator(".timer-stats")).toContainText("Solves0");
+});
+
+async function openChallenge(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Challenge", exact: true }).click();
+  await expect(page.locator(".challenge")).toBeVisible();
+}
+
+test("challenge: undoing the scramble with the keyboard solves it and records the score", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" }); // turns apply instantly
+  await openChallenge(page);
+  const text = ((await page.locator(".challenge .challenge-scramble").textContent()) ?? "").trim();
+  const undo = invert(parse(text, 3));
+  for (const m of undo) {
+    const letter = ["U", "R", "F", "D", "L", "B"][m.face] ?? "U";
+    const times = m.turns === 2 ? 2 : 1;
+    for (let i = 0; i < times; i++)
+      await page.keyboard.press(
+        m.turns === 3 ? `Shift+${letter.toLowerCase()}` : letter.toLowerCase(),
+      );
+  }
+  await expect(page.locator(".challenge-result")).toContainText("Solved in", { timeout: 15_000 });
+  await expect(page.locator(".challenge-result")).toContainText("no hints used");
+  await expect(page.locator(".challenge-stats")).toContainText("Best score");
+  expect(problems).toEqual([]);
+  // the result is remembered after a reload
+  await page.reload();
+  await page.getByRole("button", { name: "Challenge", exact: true }).click();
+  await expect(page.locator(".challenge-stats")).not.toContainText("Best score —");
+});
+
+test("challenge: hints cost three and no more; the cube turns on screen; leaving abandons the run", async ({
+  page,
+}) => {
+  await openChallenge(page);
+  const hint = page.getByRole("button", { name: /^Hint/ });
+  await expect(hint).toContainText("3 left");
+  await hint.click();
+  await expect(page.locator(".challenge-hint")).toContainText(/Step \d of 7/);
+  await hint.click();
+  await hint.click();
+  await expect(hint).toBeDisabled();
+  await expect(page.locator(".challenge-stats")).toContainText("Hints used 3/3");
+  await page.getByRole("button", { name: "New challenge" }).click();
+  await expect(page.getByRole("button", { name: /^Hint/ })).toContainText("3 left");
+  // press a layer button: moves count goes up and the clock starts
+  await page.getByRole("button", { name: /top layer clockwise/ }).click();
+  await expect(page.locator(".challenge-stats")).toContainText("Moves 1");
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await page.getByRole("button", { name: "Challenge", exact: true }).click();
+  await expect(page.locator(".challenge-stats")).toContainText("Moves 0");
+});
+
+test("challenge: no accessibility violations (light and dark) and no sideways scroll at 320px", async ({
+  page,
+}) => {
+  await openChallenge(page);
+  let results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
 });
