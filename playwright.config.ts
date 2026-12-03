@@ -4,15 +4,15 @@ import { defineConfig, devices } from "@playwright/test";
 
 /** Colours of the 3x3 test picture the fake camera shows (reading order), sRGB. */
 export const FIXTURE_GRID: readonly (readonly [number, number, number])[] = [
-  [232, 232, 226],
-  [186, 26, 36],
-  [22, 138, 72],
-  [236, 206, 32],
-  [236, 108, 26],
-  [26, 72, 188],
-  [186, 26, 36],
-  [22, 138, 72],
-  [232, 232, 226],
+  [232, 232, 226], // white
+  [186, 26, 36], // red
+  [236, 108, 26], // orange
+  [236, 206, 32], // yellow
+  [22, 138, 72], // green: the centre, as the first shot (front, green) expects
+  [26, 72, 188], // blue
+  [186, 26, 36], // red
+  [236, 108, 26], // orange
+  [232, 232, 226], // white
 ];
 
 /** A short YUV video of one 3x3 face inside the overlay square, for Chrome's fake camera to loop. */

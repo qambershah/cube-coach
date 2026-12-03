@@ -1,7 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { movePerm } from "../src/core/geometry.js";
-import { parse } from "../src/core/index.js";
+import { parse, randomState3, seededRng } from "../src/core/index.js";
+import { SCAN_STEPS } from "../src/vision/sequence.js";
+import { TYPICAL_RGB } from "../src/vision/color.js";
 import { FIXTURE_GRID } from "../playwright.config.js";
 
 /** Collects console errors and CSP violations so any of them fails the test. */
@@ -453,32 +455,6 @@ test("Clear, Solved cube and Try an example in the middle of a turn also leave t
   }
 });
 
-test("camera scan: six guided shots fill the cube, marking what it was unsure about", async ({
-  page,
-}) => {
-  const problems = await watch(page);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Scan with camera" }).click();
-  await expect(page.locator(".scan")).toBeVisible();
-  await expect(page.locator(".scan-title")).toContainText("Shot 1 of 6: Front");
-  await expect(page.getByRole("button", { name: "Capture this side" })).toBeEnabled({
-    timeout: 15_000,
-  });
-  await page.waitForFunction(() => document.querySelector("video")?.readyState === 4);
-  const titles = ["Right", "Back", "Left", "Top", "Bottom"];
-  for (const t of titles) {
-    await page.getByRole("button", { name: "Capture this side" }).click();
-    await expect(page.locator(".scan-title")).toContainText(t);
-  }
-  await page.getByRole("button", { name: "Capture this side" }).click();
-  await expect(page.locator(".scan")).toBeHidden();
-  // every sticker now has a colour, and the status explains the result (the fake picture is not a real cube)
-  const empty = await page.locator('button.sticker[data-c="255"]').count();
-  expect(empty).toBe(0);
-  await expect(page.locator(".status-text")).not.toHaveText(/still to enter/);
-  expect(problems).toEqual([]);
-});
-
 test("camera scan can be cancelled and retaken", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Scan with camera" }).click();
@@ -561,4 +537,133 @@ test("the camera picture is sampled where the overlay says, in reading order (kn
     const picked = FIXTURE_GRID[nearest(rgb)] ?? [0, 0, 0];
     expect(picked, `cell ${String(i)} (reading order, not mirrored or flipped)`).toEqual(want);
   });
+});
+
+/** Replace the camera by a canvas we can paint: the test shows each side of a known cube before every capture. */
+async function useCanvasCamera(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    const ctx = canvas.getContext("2d");
+    const paint = (cells: number[][], gain: number[]): void => {
+      if (!ctx) return;
+      ctx.fillStyle = "rgb(60,62,66)";
+      ctx.fillRect(0, 0, 640, 480);
+      const n = Math.round(Math.sqrt(cells.length));
+      const size = Math.floor(0.7 * 480);
+      const x0 = Math.floor((640 - size) / 2);
+      const y0 = Math.floor((480 - size) / 2);
+      const cell = size / n;
+      cells.forEach((c, i) => {
+        const [r = 0, g = 0, b = 0] = c;
+        ctx.fillStyle = `rgb(${String(Math.min(255, r * (gain[0] ?? 1)))},${String(Math.min(255, g * (gain[1] ?? 1)))},${String(Math.min(255, b * (gain[2] ?? 1)))})`;
+        const cx = i % n;
+        const cy = Math.floor(i / n);
+        ctx.fillRect(x0 + cx * cell + 4, y0 + cy * cell + 4, cell - 8, cell - 8);
+      });
+    };
+    // Keep repainting: a canvas stream only produces frames when the canvas changes, and a new stream needs one.
+    let last: [number[][], number[]] = [Array.from({ length: 9 }, () => [60, 62, 66]), [1, 1, 1]];
+    (window as unknown as { __show: typeof paint }).__show = (cells, gain) => {
+      last = [cells, gain];
+      paint(cells, gain);
+    };
+    setInterval(() => {
+      paint(last[0], last[1]);
+    }, 50);
+    // A new stream per call, like a real camera (closing the scan stops the old tracks for good).
+    navigator.mediaDevices.getUserMedia = () => Promise.resolve(canvas.captureStream(30));
+  });
+}
+
+async function scanKnownCube(page: Page, seed: number, gain: number[]): Promise<number[]> {
+  const cube = randomState3(seededRng(seed));
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.getByRole("button", { name: "Capture this side" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  for (const step of SCAN_STEPS) {
+    const cells = Array.from({ length: 9 }, (_, k) => [
+      ...(TYPICAL_RGB[cube.f[step.face * 9 + k] ?? 0] ?? [0, 0, 0]),
+    ]);
+    await page.evaluate(
+      ([c, g]) => {
+        (window as unknown as { __show: (a: number[][], b: number[]) => void }).__show(c, g);
+      },
+      [cells, gain] as const,
+    );
+    await page.waitForTimeout(250); // let the video show the new picture
+    await page.getByRole("button", { name: "Capture this side" }).click();
+  }
+  await expect(page.locator(".scan")).toBeHidden({ timeout: 15_000 });
+  return Array.from(cube.f);
+}
+
+test("scanning a known cube through the real screens gives that exact cube (warm, cool and dim light)", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await useCanvasCamera(page);
+  await page.goto("/");
+  let seed = 100;
+  for (const gain of [
+    [1, 1, 1],
+    [1.15, 1, 0.8],
+    [0.85, 1, 1.2],
+    [0.6, 0.6, 0.6],
+  ]) {
+    const truth = await scanKnownCube(page, seed++, gain);
+    const got = await page
+      .locator("button.sticker")
+      .evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset["c"])));
+    expect(got).toEqual(truth);
+    await expect(page.locator(".status")).toHaveAttribute("data-kind", "ok");
+    await page.getByRole("button", { name: "Clear" }).click();
+  }
+});
+
+test("a shot of the wrong side or a blown-out picture is refused with advice", async ({ page }) => {
+  await useCanvasCamera(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.getByRole("button", { name: "Capture this side" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  const show = async (cells: number[][]): Promise<void> => {
+    await page.evaluate((c) => {
+      (window as unknown as { __show: (a: number[][], b: number[]) => void }).__show(c, [1, 1, 1]);
+    }, cells);
+    await page.waitForTimeout(250);
+  };
+  // first shot wants a green centre; show a yellow one
+  await show(Array.from({ length: 9 }, () => [...(TYPICAL_RGB[3] ?? [0, 0, 0])]));
+  await page.getByRole("button", { name: "Capture this side" }).click();
+  await expect(page.locator(".scan-message")).toContainText(/centre of this side/i);
+  await expect(page.locator(".scan-title")).toContainText("Shot 1 of 6");
+  // all white / blown out
+  await show(Array.from({ length: 9 }, () => [255, 255, 255]));
+  await page.getByRole("button", { name: "Capture this side" }).click();
+  await expect(page.locator(".scan-message")).toContainText(/too bright/i);
+  await expect(page.locator(".scan-title")).toContainText("Shot 1 of 6");
+});
+
+test("changing the cube size during a scan closes it; no stale cube is applied", async ({
+  page,
+}) => {
+  await useCanvasCamera(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.locator(".scan")).toBeVisible();
+  await page.selectOption("#size", "5");
+  await expect(page.locator(".scan")).toBeHidden();
+  await expect(page.locator("button.sticker")).toHaveCount(150);
+});
+
+test("5x5 scan overlay and previews follow the cube size", async ({ page }) => {
+  await useCanvasCamera(page);
+  await page.goto("/");
+  await page.selectOption("#size", "5");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.locator(".scan-cell")).toHaveCount(25);
 });

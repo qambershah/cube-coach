@@ -44,7 +44,12 @@ export function initialState(n = 3): AppState {
 export function paint(state: AppState, index: number): AppState {
   const { cube } = state;
   if (!Number.isInteger(index) || index < 0 || index >= cube.f.length) return state;
-  if (isCentre(cube.n, index) || cube.f[index] === state.selected) return state;
+  if (isCentre(cube.n, index)) return state;
+  if (cube.f[index] === state.selected) {
+    // Confirming a doubtful sticker (it was right) clears its outline.
+    if (!state.doubt.has(index)) return state;
+    return { ...state, doubt: new Set([...state.doubt].filter((i) => i !== index)) };
+  }
   const f = cube.f.slice();
   f[index] = state.selected;
   const doubt = state.doubt.has(index)
@@ -78,6 +83,7 @@ export function exampleState(state: AppState, seed: number): AppState {
 
 /** Show the result of a camera scan, outlining the stickers it was unsure about. */
 export function scanned(state: AppState, cube: Cube, doubt: readonly number[]): AppState {
+  if (cube.n !== state.cube.n) return state; // the size was changed while scanning
   return { ...state, cube, doubt: new Set(doubt) };
 }
 

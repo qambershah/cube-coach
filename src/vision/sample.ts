@@ -29,14 +29,14 @@ function median(values: number[]): number {
 /**
  * Colour of each of the n*n cells of the face inside `region` (reading order), measured as the median of
  * the middle 40% of each cell (avoids sticker edges and most of the glare/logo clutter).
- * `mirror` flips left-right, for front-facing cameras that show a mirror image.
+ * The raw camera frame is used as is: even a front camera sends an unflipped picture (only its preview is mirrored).
  */
-export function sampleFace(img: Pixels, region: Region, n: number, mirror = false): Rgb[] {
+export function sampleFace(img: Pixels, region: Region, n: number): Rgb[] {
   const cell = region.size / n;
   const out: Rgb[] = [];
   for (let row = 0; row < n; row++)
     for (let col = 0; col < n; col++) {
-      const c = mirror ? n - 1 - col : col;
+      const c = col;
       const x0 = Math.floor(region.x + (c + 0.3) * cell);
       const x1 = Math.max(x0 + 1, Math.floor(region.x + (c + 0.7) * cell));
       const y0 = Math.floor(region.y + (row + 0.3) * cell);

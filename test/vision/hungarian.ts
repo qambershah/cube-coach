@@ -1,4 +1,4 @@
-import { at } from "../core/util.js";
+import { at } from "../../src/core/util.js";
 
 /**
  * Minimum-cost perfect assignment for a square cost matrix (Kuhn-Munkres with potentials, O(n^3)).

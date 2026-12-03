@@ -97,9 +97,15 @@ export function mountApp(
   const cameraNote = el("span", "note", "");
   cameraNote.id = "camera-note";
   camera.setAttribute("aria-describedby", "camera-note");
-  const scan = new ScanPanel(cameraSource, (cube, doubtful) => {
-    store.update((s) => scanned(s, cube, doubtful));
-  });
+  const scan = new ScanPanel(
+    cameraSource,
+    (cube, doubtful) => {
+      store.update((s) => scanned(s, cube, doubtful));
+    },
+    () => {
+      camera.focus();
+    },
+  );
   camera.addEventListener("click", () => {
     if (camera.getAttribute("aria-disabled") === "true") return;
     void scan.open(store.state.cube.n);
@@ -164,7 +170,7 @@ export function mountApp(
     cameraNote.textContent = canScan
       ? ""
       : "(works for 3x3, 5x5, 7x7; even sizes can't use the centres)";
-    if (!canScan && scan.isOpen) scan.close();
+    if (scan.isOpen && (!canScan || scan.n !== cube.n)) scan.close(); // the size changed during a scan
     guide.sync(cube, st.kind === "ok" && cube.n === 3);
     cubeView.render(guide.shown ?? cube, marks, guide.focus);
     net.render(cube, marks, guide.focus);

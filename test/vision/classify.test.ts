@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { randomState3, seededRng, solved } from "../../src/core/index.js";
 import { distance, rgbToLab } from "../../src/vision/color.js";
-import { assign } from "../../src/vision/hungarian.js";
+import { assign } from "./hungarian.js";
+import { assignCapacity } from "../../src/vision/capacity.js";
+import { checkShot } from "../../src/vision/check.js";
+import { TYPICAL_RGB } from "../../src/vision/color.js";
 import { classify } from "../../src/vision/classify.js";
 import { defaultRegion, sampleFace } from "../../src/vision/sample.js";
 import { facesOf, randomBrand, randomLighting, renderFace } from "./synth.js";
@@ -112,4 +115,109 @@ describe("scanning a cube from camera pictures (synthetic, varied lighting)", ()
     const res = classify(3, samples);
     expect([...res.cube.f]).toEqual([...solved(3).f]);
   });
+});
+
+describe("capacity assignment", () => {
+  it("matches the optimal assignment from an independent solver (random costs)", () => {
+    const rng = seededRng(77);
+    for (const [k, cap] of [
+      [6, 2],
+      [6, 8],
+      [6, 24],
+    ] as const) {
+      for (let t = 0; t < 25; t++) {
+        const items = k * cap;
+        const cost = Array.from({ length: items }, () =>
+          Array.from({ length: k }, () => rng() * 40),
+        );
+        const fast = assignCapacity(cost, k, cap);
+        const counts = Array<number>(k).fill(0);
+        for (const g of fast) counts[g] = (counts[g] ?? 0) + 1;
+        expect(counts).toEqual(Array<number>(k).fill(cap));
+        const fastCost = fast.reduce((s, g, i) => s + (cost[i]?.[g] ?? 0), 0);
+        const square = cost.map((row) =>
+          Array.from({ length: items }, (_, j) => row[Math.floor(j / cap)] ?? 0),
+        );
+        const hung = assign(square).reduce((s, c, r) => s + (square[r]?.[c] ?? 0), 0);
+        expect(fastCost).toBeCloseTo(hung, 6);
+      }
+    }
+  });
+});
+
+describe("shot sanity checks", () => {
+  const face = (id: number): [number, number, number][] =>
+    Array.from(
+      { length: 9 },
+      () => [...(TYPICAL_RGB[id] ?? [0, 0, 0])] as [number, number, number],
+    );
+  it("accepts each face's own colour, also under warm or cool light", () => {
+    for (let f = 0; f < 6; f++) {
+      expect(checkShot(face(f), 4, f), `face ${String(f)}`).toBeNull();
+      const warm = face(f).map(
+        (c) => [Math.min(255, c[0] * 1.15), c[1], c[2] * 0.8] as [number, number, number],
+      );
+      const cool = face(f).map(
+        (c) => [c[0] * 0.85, c[1], Math.min(255, c[2] * 1.2)] as [number, number, number],
+      );
+      expect(checkShot(warm, 4, f), `warm ${String(f)}`).toBeNull();
+      expect(checkShot(cool, 4, f), `cool ${String(f)}`).toBeNull();
+    }
+  });
+  it("refuses blown-out, dark and wrong-side pictures", () => {
+    expect(
+      checkShot(
+        Array.from({ length: 9 }, () => [255, 255, 255] as [number, number, number]),
+        4,
+        0,
+      ),
+    ).toMatch(/too bright/);
+    expect(
+      checkShot(
+        Array.from({ length: 9 }, () => [5, 5, 5] as [number, number, number]),
+        4,
+        0,
+      ),
+    ).toMatch(/too dark/);
+    expect(checkShot(face(3), 4, 2)).toMatch(/centre of this side/); // yellow shown where green is expected
+    expect(checkShot(face(2), 4, 0)).toMatch(/should be white/);
+    expect(checkShot(face(0), 4, 5)).toMatch(/white or grey/);
+  });
+});
+
+describe("5x5 and 7x7", () => {
+  for (const n of [5, 7] as const) {
+    it(`scans a random ${String(n)}x${String(n)} correctly and quickly`, () => {
+      const rng = seededRng(n);
+      const area = n * n;
+      const mid = (n >> 1) * n + (n >> 1);
+      // A cube where every colour appears exactly n*n times: each face's centre plus a shuffled pool of the rest.
+      const pool = Array.from({ length: 6 }, (_, c) => Array<number>(area - 1).fill(c)).flat();
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const a = pool[i] ?? 0;
+        pool[i] = pool[j] ?? 0;
+        pool[j] = a;
+      }
+      let p = 0;
+      const exact = Array.from({ length: 6 }, (_, f) =>
+        Array.from({ length: area }, (_, k) => (k === mid ? f : (pool[p++] ?? 0))),
+      );
+      const samples = exact.map((face) => {
+        const img = renderFace(n, face, randomLighting(rng), rng);
+        return sampleFace(img, defaultRegion(img.width, img.height), n);
+      });
+      const t0 = performance.now();
+      const res = classify(n, samples);
+      const ms = performance.now() - t0;
+      let wrong = 0;
+      exact.forEach((face, f) => {
+        face.forEach((c, k) => {
+          if (res.cube.f[f * area + k] !== c) wrong++;
+        });
+      });
+      expect(wrong / (6 * area)).toBeLessThan(0.01);
+      expect(ms).toBeLessThan(400);
+    }, 60_000);
+  }
 });
