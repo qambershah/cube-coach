@@ -60,6 +60,22 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
     b.addEventListener("click", () => {
       store.update((s) => select(s, c.id));
     });
+    b.addEventListener("keydown", (e) => {
+      const step =
+        e.key === "ArrowRight" || e.key === "ArrowDown"
+          ? 1
+          : e.key === "ArrowLeft" || e.key === "ArrowUp"
+            ? -1
+            : 0;
+      let to = -1;
+      if (e.key === "Home") to = 0;
+      else if (e.key === "End") to = COLOURS.length - 1;
+      else if (step !== 0) to = (c.id + step + COLOURS.length) % COLOURS.length;
+      if (to < 0) return;
+      e.preventDefault();
+      store.update((st) => select(st, to));
+      swatches[to]?.b.focus();
+    });
     palette.append(b);
     return { b, count, id: c.id };
   });
@@ -71,9 +87,10 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
   const actions = el("div", "actions");
   const camera = el("button", "action camera", "Scan with camera");
   camera.type = "button";
-  camera.disabled = true;
-  camera.title = "Camera scanning is coming in the next update";
+  camera.setAttribute("aria-disabled", "true");
+  camera.setAttribute("aria-describedby", "camera-note");
   const cameraNote = el("span", "note", "(coming soon)");
+  cameraNote.id = "camera-note";
   const example = el("button", "action", "Try an example");
   example.type = "button";
   let seed = 1;
@@ -94,12 +111,14 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
 
   const status = el("section", "status");
   status.setAttribute("aria-label", "Cube status");
-  status.setAttribute("aria-live", "polite");
+  // Screen readers hear a short announcement only when the overall state changes, not on every tap.
+  const announce = el("p", "sr-only");
+  announce.setAttribute("role", "status");
   const statusText = el("p", "status-text");
   const statusList = el("ul", "status-list");
-  status.append(statusText, statusList);
+  status.append(statusText, statusList, announce);
 
-  entry.append(hint, palette, net.root, actions);
+  entry.append(hint, actions, palette, net.root);
   const main = el("main", "layout");
   main.append(stage, entry, status);
   root.replaceChildren(header, main);
@@ -108,6 +127,7 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
     store.update((s) => resize(s, Number(sizeSelect.value)));
   });
 
+  let lastKind = "";
   const render = (): void => {
     const { cube, selected } = store.state;
     const st = analyse(cube);
@@ -118,11 +138,20 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
     for (const s of swatches) {
       s.b.setAttribute("aria-checked", String(s.id === selected));
       s.b.classList.toggle("selected", s.id === selected);
+      s.b.tabIndex = s.id === selected ? 0 : -1; // one Tab stop; arrow keys move within the group
       s.count.textContent = `${String(counts[s.id] ?? 0)}/${String(cube.n * cube.n)}`;
     }
     status.dataset["kind"] = st.kind;
-    statusText.textContent = st.text;
-    statusList.replaceChildren(...st.details.map((d) => el("li", undefined, d)));
+    if (statusText.textContent !== st.text) statusText.textContent = st.text;
+    const detailKey = st.details.join("\n");
+    if (statusList.dataset["key"] !== detailKey) {
+      statusList.dataset["key"] = detailKey;
+      statusList.replaceChildren(...st.details.map((d) => el("li", undefined, d)));
+    }
+    if (lastKind !== st.kind) {
+      lastKind = st.kind;
+      announce.textContent = st.kind === "incomplete" ? "" : st.text;
+    }
   };
   store.subscribe(render);
   render();

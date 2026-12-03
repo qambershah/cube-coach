@@ -28,7 +28,7 @@ describe("app", () => {
     expect(ctx.root.querySelectorAll("button.swatch")).toHaveLength(6);
     const cam = ctx.root.querySelector<HTMLButtonElement>("button.camera");
     expect(cam?.textContent).toMatch(/camera/i);
-    expect(cam?.disabled).toBe(true); // camera arrives in a later phase, but the button is always visible
+    expect(cam?.getAttribute("aria-disabled")).toBe("true"); // camera arrives in a later phase, but the button is always visible
   });
   it("tapping a sticker paints it, updates the counter and the status", () => {
     const orange = ctx.root.querySelector<HTMLButtonElement>('button.swatch[data-c="4"]');

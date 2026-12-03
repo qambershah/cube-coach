@@ -14,7 +14,11 @@ if (/https?:\/\//i.test(html.replace(/<!--[\s\S]*?-->/g, "")))
 for (const f of readdirSync(join(dist, "assets"))) {
   if (!/\.(js|css)$/.test(f)) continue;
   const text = readFileSync(join(dist, "assets", f), "utf8");
-  if (/\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|\beval\(|new Function\(/.test(text))
+  if (
+    /\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|\beval\(|new Function\(|document\.write|\bsrcdoc\b/.test(
+      text,
+    )
+  )
     problems.push(`${f}: html/eval sink`);
 }
 if (problems.length > 0) {
