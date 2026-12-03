@@ -19,6 +19,7 @@ export {
   nextStep,
   solveAll,
   STAGE_CODES,
+  STEP_CASES,
   type Step,
   type Solution,
 } from "./solver3.js";

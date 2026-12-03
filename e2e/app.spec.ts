@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { movePerm } from "../src/core/geometry.js";
+import { parse } from "../src/core/index.js";
 
 /** Collects console errors and CSP violations so any of them fails the test. */
 async function watch(page: Page): Promise<string[]> {
@@ -147,14 +149,12 @@ test("3D faces follow the net's reading order (U back-to-front, F and R left-to-
   page,
 }) => {
   await page.goto("/");
+  const BASE: Record<string, number> = { U: 0, R: 9, F: 18 };
   const pos = async (face: string, i: number): Promise<{ x: number; y: number }> =>
-    page
-      .locator(`.face-${face} .tile`)
-      .nth(i)
-      .evaluate((e) => {
-        const r = e.getBoundingClientRect();
-        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-      });
+    page.locator(`.tile[data-i="${String((BASE[face] ?? 0) + i)}"]`).evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
   const u0 = await pos("U", 0);
   const u6 = await pos("U", 6);
   expect(u0.y).toBeLessThan(u6.y); // top face row 0 is the back row, nearer the top of the screen
@@ -191,5 +191,92 @@ test("no sideways scroll on very narrow screens (320 and 360 px), at 3x3 and 7x7
       );
       expect(overflow, `${String(width)}px, ${String(n)}x${String(n)}`).toBeLessThanOrEqual(0);
     }
+  }
+});
+
+test("guided solve: following every step from an example ends solved", async ({ page }) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" }); // moves apply instantly, so the whole solve is quick
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await expect(page.locator(".guide")).toBeVisible();
+  for (let i = 0; i < 40; i++) {
+    if (await page.locator(".guide-title", { hasText: "Solved!" }).count()) break;
+    await page.getByRole("button", { name: "Play all" }).click();
+    await expect(page.getByRole("button", { name: "Next move" })).toBeDisabled({ timeout: 20_000 });
+    await page.getByRole("button", { name: /next step/ }).click();
+  }
+  await expect(page.locator(".guide-title")).toHaveText("Solved!");
+  await expect(page.locator(".status")).toHaveAttribute("data-kind", "ok");
+  // The entered cube is now solved: each face of the net is a single colour.
+  const faces = await page.locator("button.sticker").evaluateAll((els) => {
+    const byFace = new Map<string, Set<string>>();
+    for (const e of els) {
+      const f = (e as HTMLElement).dataset["f"] ?? "";
+      byFace.set(f, (byFace.get(f) ?? new Set()).add((e as HTMLElement).dataset["c"] ?? ""));
+    }
+    return [...byFace.values()].map((v) => v.size);
+  });
+  expect(faces).toEqual([1, 1, 1, 1, 1, 1]);
+  expect(problems).toEqual([]);
+});
+
+test("the on-screen turn lands every sticker where the core says it goes (direction check)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (let example = 1; example <= 6; example++) {
+    await page.getByRole("button", { name: "Try an example" }).click();
+    await expect(page.locator(".guide")).toBeVisible();
+    await page.selectOption('select[aria-label="Animation speed"]', "0"); // slow, so we can freeze it
+    const token = (await page.locator('.mv[data-state="next"]').first().textContent()) ?? "";
+    const move = parse(token, 3)[0];
+    if (!move) throw new Error(`cannot parse ${token}`);
+    // Tiles move around the DOM while a layer turns, so index them by their sticker number.
+    const centres = async (): Promise<{ x: number; y: number }[]> =>
+      page.locator(".tile").evaluateAll((els) => {
+        const out: { x: number; y: number }[] = [];
+        for (const e of els) {
+          const r = e.getBoundingClientRect();
+          out[Number((e as HTMLElement).dataset["i"])] = {
+            x: r.x + window.scrollX + r.width / 2, // page coordinates: clicking may scroll between measurements
+            y: r.y + window.scrollY + r.height / 2,
+          };
+        }
+        return out;
+      });
+    const before = await centres();
+    await page.getByRole("button", { name: "Next move" }).click();
+    await page.waitForFunction(() =>
+      document.getAnimations().some((a) => a.playState === "running"),
+    );
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) {
+        a.pause();
+        const t = a.effect?.getComputedTiming().duration;
+        if (typeof t === "number") a.currentTime = t;
+      }
+    });
+    const during = await centres();
+    const perm = movePerm(3, move.face, move.lo, move.hi, move.turns);
+    let checked = 0;
+    for (let j = 0; j < 54; j++) {
+      const i = perm[j] as number;
+      if (i === j) continue;
+      // The sticker that was at i is now drawn where sticker j sits at rest.
+      const got = during[i];
+      const want = before[j];
+      if (!got || !want) throw new Error("missing tile");
+      expect(
+        Math.hypot(got.x - want.x, got.y - want.y),
+        `${token}: sticker ${String(i)} -> ${String(j)}`,
+      ).toBeLessThan(4);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(8);
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.finish();
+    });
+    await expect(page.locator(".layer")).toHaveCount(0);
   }
 });

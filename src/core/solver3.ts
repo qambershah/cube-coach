@@ -402,6 +402,28 @@ export type Step =
       readonly highlights: readonly number[];
     };
 
+/** Every `case` a solve step can report (the UI has a tip for each). */
+export const STEP_CASES = [
+  "edge-in-cross-layer",
+  "edge-in-middle-layer",
+  "edge-in-far-layer",
+  "corner-in-top-layer",
+  "corner-in-wrong-slot",
+  "corner-twisted-in-slot",
+  "edge-in-top-layer",
+  "edge-in-wrong-slot",
+  "edge-flipped-in-slot",
+  "dot",
+  "l-shape",
+  "line",
+  "two-edges-adjacent",
+  "two-edges-opposite",
+  "one-corner-correct",
+  "no-corner-correct",
+  "corner-twist",
+  "final-auf",
+] as const;
+
 export const STAGE_CODES = [
   "cross-edge",
   "corner-insert",

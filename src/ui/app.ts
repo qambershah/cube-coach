@@ -14,6 +14,7 @@ import {
   solvedState,
 } from "./store.js";
 import { colourCounts } from "../core/index.js";
+import { GuidePanel } from "./guidepanel.js";
 
 const SIZES = [2, 3, 4, 5, 6, 7] as const;
 
@@ -119,8 +120,11 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
   status.append(statusText, statusList, announce);
 
   entry.append(hint, actions, palette, net.root);
+  const guide = new GuidePanel(store, cubeView, () => {
+    cubeView.render(guide.shown ?? store.state.cube, new Set(), guide.focus);
+  });
   const main = el("main", "layout");
-  main.append(stage, entry, status);
+  main.append(stage, guide.root, entry, status);
   root.replaceChildren(header, main);
 
   sizeSelect.addEventListener("change", () => {
@@ -132,8 +136,9 @@ export function mountApp(root: HTMLElement, store = new Store(initialState())): 
     const { cube, selected } = store.state;
     const st = analyse(cube);
     const marks = new Set(st.highlights);
-    cubeView.render(cube, marks);
-    net.render(cube, marks);
+    guide.sync(cube, st.kind === "ok" && cube.n === 3);
+    cubeView.render(guide.shown ?? cube, marks, guide.focus);
+    net.render(cube, marks, guide.focus);
     const counts = colourCounts(cube);
     for (const s of swatches) {
       s.b.setAttribute("aria-checked", String(s.id === selected));

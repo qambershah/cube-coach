@@ -1,0 +1,121 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
+import { equals, isSolved, type Cube, type Move } from "../../src/core/index.js";
+import { GuidePanel, type Player } from "../../src/ui/guidepanel.js";
+import { Store, exampleState, initialState, solvedState } from "../../src/ui/store.js";
+
+/** A player that records what it was asked to show, with no real animation. */
+function stubPlayer(): Player & { log: string[] } {
+  const log: string[] = [];
+  return {
+    log,
+    animate: (m: Move) => {
+      log.push(`anim ${String(m.face)}${String(m.turns)}`);
+      return Promise.resolve();
+    },
+    render: () => {
+      log.push("render");
+    },
+  };
+}
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+const btn = (root: HTMLElement, label: RegExp): HTMLButtonElement => {
+  const b = [...root.querySelectorAll<HTMLButtonElement>("button")].find((x) =>
+    label.test(x.textContent),
+  );
+  if (!b) throw new Error(`no button ${String(label)}`);
+  return b;
+};
+
+function setup(cube: Cube): {
+  store: Store;
+  panel: GuidePanel;
+  player: ReturnType<typeof stubPlayer>;
+} {
+  const store = new Store({ ...initialState(3), cube });
+  const player = stubPlayer();
+  const panel = new GuidePanel(store, player, () => undefined);
+  panel.sync(store.state.cube, true);
+  return { store, panel, player };
+}
+
+describe("guide panel", () => {
+  it("is hidden until the cube is complete and valid", () => {
+    const store = new Store(initialState(3));
+    const panel = new GuidePanel(store, stubPlayer(), () => undefined);
+    panel.sync(store.state.cube, false);
+    expect(panel.root.hidden).toBe(true);
+    expect(panel.shown).toBeNull();
+  });
+  it("shows a solved cube as done", () => {
+    const { panel } = setup(solvedState(initialState(3)).cube);
+    expect(panel.root.hidden).toBe(false);
+    expect(panel.root.textContent).toMatch(/Solved!/);
+    expect(panel.root.querySelector("button")).toBeNull();
+  });
+  it("shows the step, plays moves one by one and ends on the cube after the step", async () => {
+    const { panel, player } = setup(exampleState(initialState(3), 4).cube);
+    expect(panel.root.querySelector(".guide-title")?.textContent).toMatch(/^Step \d of 7/);
+    const total = panel.root.querySelectorAll(".mv").length;
+    expect(total).toBeGreaterThan(0);
+    expect(btn(panel.root, /Next move/).disabled).toBe(false);
+    expect(btn(panel.root, /Back/).disabled).toBe(true);
+    btn(panel.root, /Next move/).click();
+    await flush();
+    expect(panel.root.querySelectorAll('.mv[data-state="done"]')).toHaveLength(1);
+    expect(btn(panel.root, /Back/).disabled).toBe(false);
+    btn(panel.root, /Back/).click();
+    await flush();
+    expect(panel.root.querySelectorAll('.mv[data-state="done"]')).toHaveLength(0);
+    btn(panel.root, /Play all/).click();
+    await flush();
+    await flush();
+    expect(panel.root.querySelectorAll('.mv[data-state="done"]')).toHaveLength(total);
+    expect(player.log.filter((l) => l.startsWith("anim")).length).toBeGreaterThanOrEqual(total + 2);
+    expect(btn(panel.root, /Next move/).disabled).toBe(true);
+  });
+  it("'next step' moves the entered cube on, and following every step solves the cube", async () => {
+    const store = new Store({ ...initialState(3), cube: exampleState(initialState(3), 9).cube });
+    const panel = new GuidePanel(store, stubPlayer(), () => undefined);
+    const sync = (): void => {
+      panel.sync(store.state.cube, true);
+    };
+    store.subscribe(sync);
+    sync();
+    for (let i = 0; i < 40 && !/Solved!/.test(panel.root.textContent); i++) {
+      btn(panel.root, /next step/).click();
+      await flush();
+    }
+    expect(panel.root.textContent).toMatch(/Solved!/);
+    expect(isSolved(store.state.cube)).toBe(true);
+  });
+  it("editing the cube cancels any playback and restarts the guidance", async () => {
+    const { store, panel } = setup(exampleState(initialState(3), 2).cube);
+    btn(panel.root, /Next move/).click();
+    await flush();
+    const before = panel.root.querySelector(".guide-title")?.textContent;
+    store.update((s) => ({ ...s, cube: { n: 3, f: s.cube.f.slice() } })); // a new object, same stickers
+    panel.sync(store.state.cube, true);
+    expect(panel.root.querySelectorAll('.mv[data-state="done"]')).toHaveLength(0);
+    expect(panel.root.querySelector(".guide-title")?.textContent).toBe(before);
+    expect(equals(store.state.cube, panel.shown ?? store.state.cube)).toBe(true);
+  });
+  it("warns that the last step must be done in one go", async () => {
+    // Walk a cube to the final twist step.
+    const store = new Store({ ...initialState(3), cube: exampleState(initialState(3), 5).cube });
+    const panel = new GuidePanel(store, stubPlayer(), () => undefined);
+    store.subscribe(() => {
+      panel.sync(store.state.cube, true);
+    });
+    panel.sync(store.state.cube, true);
+    let warned = false;
+    for (let i = 0; i < 40 && !/Solved!/.test(panel.root.textContent); i++) {
+      if (panel.root.querySelector(".guide-warning")) warned = true;
+      btn(panel.root, /next step/).click();
+      await flush();
+    }
+    expect(warned).toBe(true);
+  });
+});
