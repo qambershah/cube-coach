@@ -9,8 +9,7 @@ if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) problems.push("inline <script>")
 if (/<style[\s>]/i.test(html)) problems.push("inline <style>");
 if (/\sstyle\s*=/i.test(html)) problems.push("style= attribute");
 if (/\son[a-z]+\s*=/i.test(html)) problems.push("inline event handler");
-if (/https?:\/\//i.test(html.replace(/<!--[\s\S]*?-->/g, "")))
-  problems.push("external URL in index.html");
+if (/https?:\/\//i.test(html)) problems.push("external URL in index.html");
 for (const f of readdirSync(join(dist, "assets"))) {
   if (!/\.(js|css)$/.test(f)) continue;
   const text = readFileSync(join(dist, "assets", f), "utf8");
