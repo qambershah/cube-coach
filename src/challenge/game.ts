@@ -9,8 +9,9 @@ import {
 } from "../core/index.js";
 import { viewOf, type StepView } from "../ui/tips.js";
 
-/** Each hint adds this much to the score. */
-export const HINT_PENALTY_MS = 10_000;
+import { HINT_PENALTY_MS } from "../stats/challenge.js";
+
+export { HINT_PENALTY_MS };
 /** Hints allowed per challenge. */
 export const MAX_HINTS = 3;
 /** White is colour 0 on the virtual cube, wherever it ends up. */
@@ -72,6 +73,8 @@ export class ChallengeGame {
     const whole = m.lo === 1 && m.hi === 3;
     const face = m.lo === 1 && m.hi === 1;
     if (!whole && !face) return false;
+    const turns: number = m.turns; // guard against unchecked values at runtime
+    if (turns !== 1 && turns !== 2 && turns !== 3) return false;
     if (face && this.startedAt === null) this.startedAt = this.now();
     this.current = apply(this.current, m);
     if (face) this.turns++;
@@ -82,7 +85,9 @@ export class ChallengeGame {
   /** Reveal the next step. Costs a hint; null when none are left or the game is over. */
   hint(): StepView | null {
     if (this.finished || this.hints >= MAX_HINTS) return null;
-    this.hints++;
-    return viewOf(nextStep(this.current, FIRST_COLOUR));
+    const view = viewOf(nextStep(this.current, FIRST_COLOUR));
+    // Only "how to hold the cube" is free: it's not a step, and the whole-cube keys are free anyway.
+    if (view.kind !== "turn") this.hints++;
+    return view;
   }
 }

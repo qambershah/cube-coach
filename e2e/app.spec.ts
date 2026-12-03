@@ -867,9 +867,9 @@ test("challenge: undoing the scramble with the keyboard solves it and records th
     const letter = ["U", "R", "F", "D", "L", "B"][m.face] ?? "U";
     const times = m.turns === 2 ? 2 : 1;
     for (let i = 0; i < times; i++)
-      await page.keyboard
-        .press(m.turns === 3 ? letter : letter.toLowerCase(), { delay: 0 })
-        .catch(() => undefined);
+      await page.keyboard.press(
+        m.turns === 3 ? `Shift+${letter.toLowerCase()}` : letter.toLowerCase(),
+      );
   }
   await expect(page.locator(".challenge-result")).toContainText("Solved in", { timeout: 15_000 });
   await expect(page.locator(".challenge-result")).toContainText("no hints used");

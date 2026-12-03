@@ -62,6 +62,13 @@ describe("challenge game", () => {
     expect(g.hint()).toBeNull();
     expect(g.score()).toBe(10_000 + MAX_HINTS * HINT_PENALTY_MS);
   });
+  it("a hint that only says how to hold the cube is free", () => {
+    const g = new ChallengeGame(parse("D", 3), () => 0); // only the bottom layer is off: the next advice is a whole-cube turn
+    const h = g.hint();
+    expect(h?.kind).toBe("turn");
+    expect(g.hintsUsed).toBe(0);
+    expect(g.hintsLeft).toBe(MAX_HINTS);
+  });
   it("following the hints' own moves makes progress (the hint is the solver's next step)", () => {
     const g = new ChallengeGame(scramble(4), () => 0);
     const h = g.hint();
@@ -115,6 +122,19 @@ describe("challenge results storage", () => {
         setItem: () => undefined,
       }),
     ).toEqual([]);
+  });
+  it("the best score survives the 200-result trim", () => {
+    const many: ChallengeResult[] = Array.from({ length: 230 }, (_, i) => ({
+      id: `r${String(i)}`,
+      ms: i === 3 ? 5_000 : 100_000 + i,
+      hints: 0,
+      moves: 100,
+      at: 1000 + i,
+    }));
+    const parsed = parseResults(JSON.stringify(many));
+    expect(parsed).toHaveLength(200);
+    expect(bestScore(parsed)).toBe(5_000); // an old record is kept even though it is not among the newest 200
+    expect(parsed.some((r) => r.id === "r229")).toBe(true);
   });
   it("never trusts saved data", () => {
     expect(parseResults("junk")).toEqual([]);

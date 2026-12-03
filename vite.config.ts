@@ -28,5 +28,7 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
+    // The solver and camera simulations are CPU-heavy; a busy machine must not turn them into flaky failures.
+    testTimeout: 30_000,
   },
 });

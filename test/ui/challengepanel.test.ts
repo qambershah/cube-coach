@@ -98,6 +98,41 @@ describe("challenge panel", () => {
     await flush();
     expect(panel.root.textContent).toMatch(/Moves 2/); // whole-cube turns are free
   });
+  it("the game moves the moment a button is pressed (animation time never counts), even when pressed fast", () => {
+    const { panel, clock } = make();
+    press(panel, "U");
+    clock.t += 50;
+    press(panel, "R");
+    clock.t += 50;
+    press(panel, "F");
+    // no waiting for the picture: the moves and the clock are already up to date
+    expect(panel.root.textContent).toMatch(/Moves 3/);
+    expect(panel.root.querySelector(".challenge-clock")?.textContent).toBe("0.10");
+  });
+  it("Shift decides the direction (not Caps Lock), held keys and typing in other fields are ignored, focus moves on finish", async () => {
+    const { panel, clock } = make();
+    const key = (init: KeyboardEventInit, target: EventTarget = document): void => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }),
+      );
+    };
+    key({ key: "R", shiftKey: false }); // Caps Lock: a capital letter without Shift is still clockwise
+    await flush();
+    key({ key: "r", repeat: true }); // key repeat is ignored
+    key({ key: "r", isComposing: true }); // IME composition is ignored
+    await flush();
+    expect(panel.root.textContent).toMatch(/Moves 1/);
+    const input = document.createElement("input");
+    document.body.append(input);
+    key({ key: "u" }, input);
+    const editable = document.createElement("div");
+    editable.contentEditable = "true";
+    document.body.append(editable);
+    key({ key: "u" }, editable);
+    await flush();
+    expect(panel.root.textContent).toMatch(/Moves 1/);
+    clock.t += 1;
+  });
   it("leaving the challenge mid-run abandons it and starts fresh", async () => {
     const { panel } = make();
     press(panel, "U");

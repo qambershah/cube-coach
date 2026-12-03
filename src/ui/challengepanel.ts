@@ -1,7 +1,8 @@
-import { ChallengeGame, HINT_PENALTY_MS, MAX_HINTS } from "../challenge/game.js";
-import { format, parse, type Move } from "../core/index.js";
+import { ChallengeGame, MAX_HINTS } from "../challenge/game.js";
+import { format, parse, type Cube, type Move } from "../core/index.js";
 import { makeScramble } from "../stats/scramble.js";
 import {
+  HINT_PENALTY_MS,
   bestScore,
   loadResults,
   saveResults,
@@ -48,7 +49,8 @@ export class ChallengePanel {
   private readonly view = new CubeView();
   private game: ChallengeGame;
   private results: ChallengeResult[];
-  private queue: Move[] = [];
+  /** Turns still to be shown on screen. The game state is already up to date; this is only the animation. */
+  private queue: { m: Move; next: Cube }[] = [];
   private busy = false;
   private frame = 0;
   private generation = 0;
@@ -57,6 +59,7 @@ export class ChallengePanel {
   private readonly scrambleText = el("p", "challenge-scramble");
   private readonly clock = el("p", "challenge-clock", "0.00");
   private readonly stats = el("p", "challenge-stats");
+  private readonly newBtn = el("button", "action", "New challenge");
   private readonly hintBtn = el("button", "action", "");
   private readonly hintBox = el("div", "challenge-hint");
   private readonly resultBox = el("div", "challenge-result");
@@ -69,7 +72,11 @@ export class ChallengePanel {
     this.wall = options.wallClock ?? ((): number => Date.now());
     this.random = options.random ?? Math.random;
     this.backing = options.backing === undefined ? browserBacking() : options.backing;
-    this.turnMs = options.turnMs ?? 180;
+    this.turnMs =
+      options.turnMs ??
+      (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 0
+        : 180);
     this.results = loadResults(this.backing);
     this.game = this.newGame();
 
@@ -81,7 +88,7 @@ export class ChallengePanel {
 
     const head = el("div", "challenge-head");
     head.append(el("h2", "challenge-title", "Challenge"));
-    const newBtn = el("button", "action", "New challenge");
+    const newBtn = this.newBtn;
     newBtn.type = "button";
     newBtn.addEventListener("click", () => {
       this.restart();
@@ -142,7 +149,7 @@ export class ChallengePanel {
       el(
         "p",
         "hint",
-        "Solve the scrambled cube as fast as you can. The clock starts on your first layer turn. Keys: u r f d l b (hold Shift for the reverse), x y z turn the whole cube. Each hint adds 10 seconds and shows the next step; you get three.",
+        "Solve the scrambled cube as fast as you can. The clock starts on your first layer turn. Keys: u r f d l b (hold Shift for the reverse), x y z turn the whole cube. Each hint adds 10 seconds and shows the next step (a 2 means press it twice); you get three. Looking at the cube before your first turn is free.",
       ),
       el("p", "challenge-label", "Scramble"),
       this.scrambleText,
@@ -163,6 +170,11 @@ export class ChallengePanel {
   /** Show or hide the panel. Hiding abandons the run in progress. */
   set visible(v: boolean) {
     this.root.hidden = !v;
+    if (v) {
+      // Put focus inside the panel so the letter keys work straight after choosing the tab.
+      this.root.tabIndex = -1;
+      this.root.focus({ preventScroll: true });
+    }
     if (!v) {
       if (this.game.started && !this.game.finished) {
         this.notice.textContent = "Challenge abandoned because you left it.";
@@ -215,44 +227,47 @@ export class ChallengePanel {
 
   private wireKeys(): void {
     document.addEventListener("keydown", (e) => {
-      if (this.root.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (this.root.hidden || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing)
+        return;
+      // Plain letters are shortcuts only when nothing else is being typed into or operated.
       const t = e.target;
-      if (t instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName)) return;
-      const k = e.key;
-      if (!/^[urfdlbxyz]$/i.test(k)) return;
+      if (t instanceof HTMLElement && t !== document.body && !this.root.contains(t)) return;
+      if (
+        t instanceof HTMLElement &&
+        (["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName) || t.isContentEditable)
+      )
+        return;
+      const lower = e.key.toLowerCase();
+      if (!/^[urfdlbxyz]$/.test(lower)) return;
       e.preventDefault();
-      const lower = k.toLowerCase();
       const letter = "xyz".includes(lower) ? lower : lower.toUpperCase();
-      this.press(letter + (k === lower ? "" : "'")); // Shift = the reverse turn
+      this.press(letter + (e.shiftKey ? "'" : "")); // Shift = the reverse turn (works with Caps Lock on too)
     });
   }
 
-  /** `label` is notation: U, R', x, ... */
+  /** `label` is notation: U, R', x, ... The game moves at once (so the clock is exact); the picture catches up. */
   private press(label: string): void {
     const m = parse(label, 3)[0];
-    if (!m || this.game.finished) return;
-    this.queue.push(m);
+    if (!m || !this.game.turn(m)) return;
+    this.queue.push({ m, next: this.game.cube });
+    this.startLoop();
+    this.updateHud();
+    if (this.game.finished) this.finish();
     void this.drain();
   }
 
+  /** Show the queued turns one after another; a backlog is shown instantly so the picture never lags far behind. */
   private async drain(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     const mine = this.generation;
     while (this.queue.length > 0 && mine === this.generation) {
-      const m = this.queue.shift();
-      if (!m || !this.game.turn(m)) continue;
-      this.startLoop();
+      const item = this.queue.shift();
+      if (!item) break;
       try {
-        await this.view.animate(m, this.turnMs, this.game.cube);
+        await this.view.animate(item.m, this.queue.length > 0 ? 0 : this.turnMs, item.next);
       } catch {
         /* the picture failed; the game state is still right */
-      }
-      if (mine !== this.generation) return;
-      this.updateHud();
-      if (this.game.finished) {
-        this.finish();
-        break;
       }
     }
     if (mine === this.generation) this.busy = false;
@@ -263,17 +278,25 @@ export class ChallengePanel {
     if (!v) return;
     this.updateHud();
     this.renderHint(v);
+    if (this.game.hintsLeft <= 0) {
+      this.hintBox.tabIndex = -1;
+      this.hintBox.focus(); // the Hint button just became disabled; keep focus somewhere useful
+    }
   }
 
   private renderHint(v: StepView): void {
     this.hintBox.replaceChildren();
     if (v.kind === "none" || v.kind === "solved") return;
+    const tip =
+      v.kind === "turn"
+        ? "This one is free: turn the whole cube with the x y z keys or buttons, as shown, so it is held the way the next step expects (white on the bottom, keep green facing you)."
+        : v.tip;
     this.hintBox.append(
       el("strong", undefined, v.title),
-      el("p", undefined, v.tip),
+      el("p", undefined, tip),
       el("p", "guide-moves", v.notation),
     );
-    this.announce.textContent = `Hint: ${v.title}. ${v.tip} Moves: ${v.notation}`;
+    this.announce.textContent = `Hint: ${v.title}. ${tip} Moves: ${v.notation}`;
   }
 
   // ---- clock + result ----
@@ -281,7 +304,7 @@ export class ChallengePanel {
   private startLoop(): void {
     if (this.frame !== 0) return;
     const step = (): void => {
-      this.updateHud();
+      this.clock.textContent = formatTime(this.game.elapsed());
       this.frame = this.game.started && !this.game.finished ? requestAnimationFrame(step) : 0;
     };
     this.frame = requestAnimationFrame(step);
@@ -311,7 +334,7 @@ export class ChallengePanel {
       el(
         "p",
         "challenge-result-line",
-        `Solved in ${formatTime(result.ms)}${result.hints ? ` + ${String(result.hints * 10)}s for hints = ${formatTime(scoreOf(result))}` : ""}`,
+        `Solved in ${formatTime(result.ms)}${result.hints ? ` + ${String((result.hints * HINT_PENALTY_MS) / 1000)}s for hints = ${formatTime(scoreOf(result))}` : ""}`,
       ),
       el(
         "p",
@@ -320,6 +343,7 @@ export class ChallengePanel {
       ),
     );
     if (!saved) this.notice.textContent = "Your browser isn't letting this page save results.";
+    this.newBtn.focus(); // all the turn buttons just became disabled
     this.announce.textContent = `Solved! Score ${formatTime(scoreOf(result))}${record ? ", a new best" : ""}.`;
   }
 }

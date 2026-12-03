@@ -13,7 +13,21 @@ export interface ChallengeResult {
   readonly at: number;
 }
 
-export const scoreOf = (r: ChallengeResult): number => r.ms + r.hints * 10_000;
+/** Each hint adds this much to the score. */
+export const HINT_PENALTY_MS = 10_000;
+
+export const scoreOf = (r: ChallengeResult): number => r.ms + r.hints * HINT_PENALTY_MS;
+
+/** Keep the newest MAX_RESULTS, but never drop the best score. */
+function trim(sorted: ChallengeResult[]): ChallengeResult[] {
+  if (sorted.length <= MAX_RESULTS) return sorted;
+  let best = sorted[0];
+  for (const r of sorted) if (best && scoreOf(r) < scoreOf(best)) best = r;
+  const newest = sorted.slice(sorted.length - (MAX_RESULTS - 1));
+  return best && !newest.includes(best)
+    ? [best, ...newest]
+    : sorted.slice(sorted.length - MAX_RESULTS);
+}
 
 function isResult(v: unknown): v is ChallengeResult {
   if (typeof v !== "object" || v === null) return false;
@@ -45,7 +59,7 @@ export function parseResults(text: string): ChallengeResult[] {
       out.push({ id: v.id, ms: v.ms, hints: v.hints, moves: v.moves, at: v.at });
     }
     out.sort((a, b) => a.at - b.at);
-    return out.slice(Math.max(0, out.length - MAX_RESULTS));
+    return trim(out);
   } catch {
     return [];
   }
@@ -67,7 +81,7 @@ export function saveResults(
 ): boolean {
   try {
     if (!backing) return false;
-    backing.setItem(CHALLENGE_KEY, JSON.stringify(results.slice(-MAX_RESULTS)));
+    backing.setItem(CHALLENGE_KEY, JSON.stringify(trim([...results].sort((a, b) => a.at - b.at))));
     return true;
   } catch {
     return false;
