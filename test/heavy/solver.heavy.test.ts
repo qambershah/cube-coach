@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applyAll, isSolved, nextStep, randomState3, seededRng } from "../../src/core/index.js";
+import {
+  applyAll,
+  detectStage,
+  isSolved,
+  nextStep,
+  randomState3,
+  seededRng,
+} from "../../src/core/index.js";
 
 // Slow soak test: HEAVY=1 npm run test:heavy
 describe.skipIf(!process.env["HEAVY"])("beginner solver soak", () => {
@@ -8,6 +15,7 @@ describe.skipIf(!process.env["HEAVY"])("beginner solver soak", () => {
     for (let seed = 0; seed < 5000; seed++) {
       let c = randomState3(seededRng(900_000 + seed));
       let total = 0;
+      let stage = detectStage(c, seed % 6) as number;
       for (let i = 0; i < 60; i++) {
         const s = nextStep(c, seed % 6);
         if (s.kind === "solved") break;
@@ -19,6 +27,9 @@ describe.skipIf(!process.env["HEAVY"])("beginner solver soak", () => {
             bound[s.stage] ?? 0,
           );
         c = applyAll(c, s.moves);
+        const now = detectStage(c, seed % 6) as number;
+        expect(now, `seed ${String(seed)} went backwards`).toBeGreaterThanOrEqual(stage);
+        stage = now;
       }
       expect(isSolved(c), `seed ${String(seed)}`).toBe(true);
       expect(total).toBeLessThan(240);

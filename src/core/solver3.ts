@@ -20,7 +20,6 @@ import type { Cube, Face, Issue, Move } from "./types.js";
 
 const seq = (s: string): Move[] => parse(s, 3);
 const U_TURNS: readonly Move[][] = [[], seq("U"), seq("U2"), seq("U'")];
-const CYCLE = [2, 1, 5, 4]; // F R B L around the cube
 
 const eOk = (k: Cubie, i: number): boolean => at(k.ep, i) === i && at(k.eo, i) === 0;
 const cOk = (k: Cubie, i: number): boolean => at(k.cp, i) === i && at(k.co, i) === 0;
@@ -72,15 +71,6 @@ function simplify(ms: readonly Move[]): Move[] {
   }
   return out;
 }
-
-/** The same algorithm with its side faces shifted around the cube (F->R->B->L), like a y turn. */
-function shiftAlg(alg: string, shift: number): Move[] {
-  return seq(alg).map((m) => {
-    const i = CYCLE.indexOf(m.face);
-    return i < 0 ? m : { ...m, face: at(CYCLE, (i + shift) % 4) as Face };
-  });
-}
-const rotations4 = (alg: string): Move[][] => [0, 1, 2, 3].map((s) => shiftAlg(alg, s));
 
 // ---- stage 1: cross (white on top), optimal per edge via a small breadth-first table ----------
 
@@ -180,41 +170,57 @@ function edgeState(k: Cubie, pieces: readonly number[]): { pos: number[]; ori: n
   return { pos, ori };
 }
 
+const MAX_CROSS_DEPTH = 12;
+
+/**
+ * Next white edge for the cross: the nearest unsolved one, placed in the fewest turns without
+ * disturbing the cross edges already done (IDA* guided by 24-entry single-edge tables).
+ */
 function crossEdge(k: Cubie): { moves: Move[]; target: number } {
   const done = TOP.filter((i) => eOk(k, i));
-  let best: { piece: number; d: number } | null = null;
+  let target = -1;
+  let nearest = Number.POSITIVE_INFINITY;
   for (const e of TOP.filter((i) => !done.includes(i))) {
-    const pieces = [...done, e].sort((a, b) => a - b);
-    const t = edgeTable(pieces);
-    const { pos, ori } = edgeState(k, pieces);
-    const d = t.dist[encode(pos, ori)] as number;
-    if (!best || d < best.d) best = { piece: e, d };
+    const { pos, ori } = edgeState(k, [e]);
+    const d = edgeTable([e]).dist[encode(pos, ori)] as number;
+    if (d < nearest) {
+      nearest = d;
+      target = e;
+    }
   }
-  if (!best) throw new Error("cross already done");
-  const pieces = [...done, best.piece].sort((a, b) => a - b);
-  const t = edgeTable(pieces);
+  if (target < 0) throw new Error("cross already done");
+  const pieces = [...done, target];
+  const tables = pieces.map((p) => edgeTable([p]).dist);
   const { dest, dori } = edgeMotion();
-  const { pos, ori } = edgeState(k, pieces);
-  const moves: Move[] = [];
-  let d = t.dist[encode(pos, ori)] as number;
-  while (d > 0) {
-    let moved = false;
-    for (let m = 0; m < ALL_MOVES.length && !moved; m++) {
+  const start = edgeState(k, pieces);
+  const path: number[] = [];
+  const h = (pos: readonly number[], ori: readonly number[]): number => {
+    let m = 0;
+    for (let i = 0; i < pos.length; i++)
+      m = Math.max(m, at(at(tables, i), at(pos, i) * 2 + at(ori, i)));
+    return m;
+  };
+  const dfs = (pos: number[], ori: number[], g: number, bound: number, prev: number): boolean => {
+    const hh = h(pos, ori);
+    if (hh === 0) return true;
+    if (g + hh > bound) return false;
+    for (let m = 0; m < ALL_MOVES.length; m++) {
+      const face = at(ALL_MOVES, m).face;
+      if (prev >= 0 && (face === prev || (face % 3 === prev % 3 && face < prev))) continue;
       const np = pos.map((p) => at(at(dest, m), p));
       const no = ori.map((o, i) => (o + at(at(dori, m), at(pos, i))) & 1);
-      if ((t.dist[encode(np, no)] as number) === d - 1) {
-        for (let i = 0; i < pieces.length; i++) {
-          pos[i] = at(np, i);
-          ori[i] = at(no, i);
-        }
-        moves.push(at(ALL_MOVES, m));
-        d--;
-        moved = true;
-      }
+      path.push(m);
+      if (dfs(np, no, g + 1, bound, face)) return true;
+      path.pop();
     }
-    if (!moved) throw new Error("edge table descent failed");
+    return false;
+  };
+  for (let bound = h(start.pos, start.ori); bound <= MAX_CROSS_DEPTH; bound++) {
+    path.length = 0;
+    if (dfs(start.pos, start.ori, 0, bound, -1))
+      return { moves: path.map((m) => at(ALL_MOVES, m)), target };
   }
-  return { moves, target: best.piece };
+  throw new Error("cross edge search failed");
 }
 
 // ---- stage 2: first-layer corners (white on bottom) ------------------------------------------
@@ -331,8 +337,8 @@ function searchMacros(
 }
 
 const LL_CROSS = [seq("F R U R' U' F'"), seq("F U R U' R' F'")];
-const LL_EDGES = rotations4("R U R' U R U2 R' U");
-const LL_CORNERS = rotations4("U R U' L' U R' U' L");
+const LL_EDGES = [seq("R U R' U R U2 R' U")];
+const LL_CORNERS = [seq("U R U' L' U R' U' L")];
 // Two repetitions put the pieces back in their slots and twist the corner at UFR by one step.
 const TWIST = seq("R' D' R D R' D' R D");
 
@@ -385,9 +391,14 @@ export type Step =
   | {
       readonly kind: "solve";
       readonly stage: number;
+      /** Which stage's job this is (see STAGE_CODES). */
       readonly code: string;
+      /** Which situation the cube is in, so the UI can pick the right tip (e.g. "dot", "line", "final-auf"). */
+      readonly case: string;
       readonly moves: Move[];
-      /** Sticker indices of the piece this step is about (before the moves), if any. */
+      /** Don't re-check or re-enter the cube in the middle of this step (stage 7 scrambles the lower layers). */
+      readonly atomic: boolean;
+      /** Sticker indices the step is about (before the moves). */
       readonly highlights: readonly number[];
     };
 
@@ -443,16 +454,31 @@ export function nextStep(cube: Cube, firstColour: number): Step {
 
   const k = v.cubie;
   const code = at(STAGE_CODES, stage - 1);
+  const edgeStickers = (positions: readonly number[]): number[] =>
+    positions.flatMap((p) => [...at(EDGE_STICKERS, p)]);
+  const cornerStickers = (positions: readonly number[]): number[] =>
+    positions.flatMap((p) => [...at(CORNER_STICKERS, p)]);
+  const solve = (
+    c: string,
+    moves: Move[],
+    highlights: readonly number[],
+    atomic = false,
+  ): Step => ({
+    kind: "solve",
+    stage,
+    code,
+    case: c,
+    moves,
+    atomic,
+    highlights,
+  });
   switch (stage) {
     case 1: {
       const r = crossEdge(k);
-      return {
-        kind: "solve",
-        stage,
-        code,
-        moves: r.moves,
-        highlights: at(EDGE_STICKERS, k.ep.indexOf(r.target)),
-      };
+      const pos = k.ep.indexOf(r.target);
+      const where =
+        pos < 4 ? "edge-in-cross-layer" : pos >= 8 ? "edge-in-middle-layer" : "edge-in-far-layer";
+      return solve(where, r.moves, edgeStickers([pos]));
     }
     case 2: {
       let best: { c: number; moves: Move[] } | null = null;
@@ -461,13 +487,14 @@ export function nextStep(cube: Cube, firstColour: number): Step {
         if (!best || moves.length < best.moves.length) best = { c, moves };
       }
       if (!best) throw new Error("no corner to place");
-      return {
-        kind: "solve",
-        stage,
-        code,
-        moves: best.moves,
-        highlights: at(CORNER_STICKERS, k.cp.indexOf(best.c)),
-      };
+      const pos = k.cp.indexOf(best.c);
+      const where =
+        pos < 4
+          ? "corner-in-top-layer"
+          : pos === best.c
+            ? "corner-twisted-in-slot"
+            : "corner-in-wrong-slot";
+      return solve(where, best.moves, cornerStickers([pos]));
     }
     case 3: {
       let best: { e: number; moves: Move[] } | null = null;
@@ -476,22 +503,51 @@ export function nextStep(cube: Cube, firstColour: number): Step {
         if (!best || moves.length < best.moves.length) best = { e, moves };
       }
       if (!best) throw new Error("no edge to place");
-      return {
-        kind: "solve",
-        stage,
-        code,
-        moves: best.moves,
-        highlights: at(EDGE_STICKERS, k.ep.indexOf(best.e)),
-      };
+      const pos = k.ep.indexOf(best.e);
+      const where =
+        pos < 4
+          ? "edge-in-top-layer"
+          : pos === best.e
+            ? "edge-flipped-in-slot"
+            : "edge-in-wrong-slot";
+      return solve(where, best.moves, edgeStickers([pos]));
     }
-    case 4:
-      return { kind: "solve", stage, code, moves: lastLayerCross(k), highlights: [] };
-    case 5:
-      return { kind: "solve", stage, code, moves: lastLayerEdges(k), highlights: [] };
-    case 6:
-      return { kind: "solve", stage, code, moves: lastLayerCorners(k), highlights: [] };
-    default:
-      return { kind: "solve", stage, code, moves: lastLayerTwist(k), highlights: [] };
+    case 4: {
+      const on = TOP.filter((i) => at(k.eo, i) === 0);
+      const opposite = on.length === 2 && at(on, 1) - at(on, 0) === 2;
+      const shape = on.length === 0 ? "dot" : opposite ? "line" : "l-shape";
+      return solve(shape, lastLayerCross(k), edgeStickers(TOP.filter((i) => at(k.eo, i) !== 0)));
+    }
+    case 5: {
+      // Not just a turn away, so at least two edges are right after the best turn. Are they neighbours?
+      let cur = k;
+      let shape = "two-edges-adjacent";
+      let most = 0;
+      for (let t = 0; t < 4; t++) {
+        const right = TOP.filter((i) => at(cur.ep, i) === i);
+        if (right.length >= 2 && right.length > most) {
+          most = right.length;
+          shape =
+            (at(right, 1) - at(right, 0)) % 2 === 0 ? "two-edges-opposite" : "two-edges-adjacent";
+        }
+        cur = applyCubieAll(cur, at(U_TURNS, 1));
+      }
+      return solve(shape, lastLayerEdges(k), edgeStickers(TOP));
+    }
+    case 6: {
+      const aligned = applyCubieAll(k, at(U_TURNS, alignTurns(k)));
+      const right = TOP.filter((i) => at(aligned.cp, i) === i).length;
+      return solve(
+        right === 1 ? "one-corner-correct" : "no-corner-correct",
+        lastLayerCorners(k),
+        cornerStickers(TOP),
+      );
+    }
+    default: {
+      const twisted = TOP.filter((i) => at(k.co, i) !== 0);
+      if (twisted.length === 0) return solve("final-auf", lastLayerTwist(k), []);
+      return solve("corner-twist", lastLayerTwist(k), cornerStickers(twisted), true);
+    }
   }
 }
 

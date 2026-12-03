@@ -133,6 +133,94 @@ describe("beginner solver: complete solves", () => {
   });
 });
 
+const KNOWN_CASES = new Set([
+  "edge-in-cross-layer",
+  "edge-in-middle-layer",
+  "edge-in-far-layer",
+  "corner-in-top-layer",
+  "corner-in-wrong-slot",
+  "corner-twisted-in-slot",
+  "edge-in-top-layer",
+  "edge-in-wrong-slot",
+  "edge-flipped-in-slot",
+  "dot",
+  "l-shape",
+  "line",
+  "two-edges-adjacent",
+  "two-edges-opposite",
+  "one-corner-correct",
+  "no-corner-correct",
+  "corner-twist",
+  "final-auf",
+]);
+
+describe("step details", () => {
+  it("every named case shows up, only known cases are produced, highlights are valid stickers", () => {
+    const seen = new Set<string>();
+    let slowest = 0;
+    for (let seed = 0; seed < 400; seed++) {
+      let c = scrambled(5000 + seed);
+      for (let i = 0; i < 60; i++) {
+        const t0 = performance.now();
+        const st = nextStep(c, seed % 6);
+        slowest = Math.max(slowest, performance.now() - t0);
+        if (st.kind === "solved") break;
+        if (st.kind === "invalid") throw new Error("invalid");
+        if (st.kind === "solve") {
+          seen.add(st.case);
+          expect(KNOWN_CASES.has(st.case), st.case).toBe(true);
+          expect(st.moves.length).toBeGreaterThan(0);
+          for (const h of st.highlights) expect(h >= 0 && h < 54).toBe(true);
+          expect(st.atomic).toBe(st.case === "corner-twist");
+        } else expect(st.moves).toHaveLength(1);
+        c = applyAll(c, st.moves);
+      }
+    }
+    // "final-auf" only arises from states typed in (a solved cube with the top turned), checked below.
+    expect([...KNOWN_CASES].filter((k) => !seen.has(k) && k !== "final-auf")).toEqual([]);
+    const auf = nextStep(applyAll(solved(3), parse("U", 3)), 3);
+    expect(auf).toMatchObject({ kind: "solve", stage: 7, case: "final-auf", atomic: false });
+    expect(slowest).toBeLessThan(500); // includes the very first (cold) call
+  });
+  it("later stages done but an earlier one broken counts as the earlier stage", () => {
+    // R U R' U' disturbs the first two layers of a solved cube while the top-layer cube stays plausible.
+    const c = applyAll(solved(3), parse("R U R' U'", 3));
+    expect(detectStage(c, 3)).toBeLessThanOrEqual(2);
+    // Half of a stage-7 twist: the lower layers look broken, so the solver restarts from an early stage.
+    const half = applyAll(solved(3), parse("R' D' R D R' D' R D U", 3));
+    expect(detectStage(half, 3)).toBeLessThanOrEqual(2);
+    expect(solveAll(half, 3).steps.at(-1)?.kind).toBe("solved");
+  });
+  it("asks for the flip between the cross (white up) and the first-layer corners (white down)", () => {
+    let c = scrambled(77);
+    const first = centreColour(c, 0); // white starts on top, as the cross needs
+    let sawFlip = false;
+    for (let i = 0; i < 60; i++) {
+      const st = nextStep(c, first);
+      if (st.kind === "solved") break;
+      if (st.kind === "invalid") throw new Error("invalid");
+      if (st.kind === "turn" && st.stage === 2) {
+        sawFlip = true;
+        expect(st.moves).toHaveLength(1);
+        expect(st.moves[0]).toMatchObject({ face: 2, turns: 2 }); // z2: green stays in front
+      }
+      c = applyAll(c, st.moves);
+    }
+    expect(sawFlip).toBe(true);
+  });
+  it("detection ignores how the cube is held, for fully scrambled cubes too", () => {
+    const rots = ["x", "y", "z", "x2", "y'", "z' x", "x y z", "y2 x'"];
+    for (let seed = 0; seed < 30; seed++) {
+      const c = scrambled(300 + seed);
+      const solvedUpTo = applyAll(c, parse(seed % 2 ? "R U R' U'" : "y", 3)); // mix of states
+      const first = centreColour(solvedUpTo, 3);
+      const base = detectStage(solvedUpTo, first);
+      for (const r of rots)
+        expect(detectStage(applyAll(solvedUpTo, parse(r, 3)), first)).toBe(base);
+    }
+  });
+});
+
 describe("english", () => {
   it("describes moves", () => {
     expect(describeMove(parse("R'", 3)[0] as Move)).toMatch(/right.*anticlockwise/);
