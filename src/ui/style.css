@@ -135,6 +135,10 @@ body {
   inset: 0;
   transform-style: preserve-3d;
 }
+/* Letters would spin with the tiles and snap upright at the end, so hide them during a turn. */
+.layer .tile {
+  color: transparent;
+}
 .tile {
   position: absolute;
   left: 50%;

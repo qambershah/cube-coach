@@ -418,3 +418,36 @@ test("every kind of turn lands stickers where the core says (many examples, all 
   }
   expect(seen.size).toBeGreaterThanOrEqual(14);
 });
+
+test("Clear, Solved cube and Try an example in the middle of a turn also leave the 3D cube matching the net", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const matches = async (): Promise<boolean> =>
+    page.evaluate(() => {
+      const tiles = [...document.querySelectorAll<HTMLElement>(".tile")];
+      const stickers = [...document.querySelectorAll<HTMLElement>("button.sticker")];
+      return (
+        tiles.length === stickers.length &&
+        tiles.every(
+          (t) =>
+            stickers.find((s) => s.dataset["i"] === t.dataset["i"])?.dataset["c"] ===
+            t.dataset["c"],
+        )
+      );
+    });
+  for (const name of ["Clear", "Solved cube", "Try an example"]) {
+    await page.getByRole("button", { name: "Try an example" }).click();
+    await page.selectOption('select[aria-label="Animation speed"]', "0");
+    await page.getByRole("button", { name: "Next move" }).click();
+    await page.waitForFunction(() =>
+      document.getAnimations().some((a) => a.playState === "running"),
+    );
+    await page.getByRole("button", { name }).click();
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.finish();
+    });
+    await expect(page.locator(".layer")).toHaveCount(0);
+    expect(await matches(), name).toBe(true);
+  }
+});
