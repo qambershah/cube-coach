@@ -603,6 +603,7 @@ select:focus-visible {
 .timer-size select {
   font: inherit;
   padding: 6px 8px;
+  min-height: 44px;
 }
 .timer-scramble-box {
   display: grid;

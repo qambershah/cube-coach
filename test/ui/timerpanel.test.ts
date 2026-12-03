@@ -123,6 +123,27 @@ describe("timer panel", () => {
     solve(none, 5000);
     expect(none.panel.count).toBe(1);
   });
+  it("Enter on the big button works like Space, and another tab's solves are merged, not overwritten", () => {
+    const ctx = make();
+    const key = (type: "keydown" | "keyup"): void => {
+      face(ctx.panel).dispatchEvent(
+        new KeyboardEvent(type, { code: "Enter", key: "Enter", bubbles: true, cancelable: true }),
+      );
+    };
+    key("keydown");
+    ctx.clock.t += 400;
+    key("keyup");
+    ctx.clock.t += 3000;
+    key("keydown");
+    key("keyup");
+    expect(ctx.panel.count).toBe(1);
+    const theirs = JSON.stringify({
+      version: 1,
+      solves: [{ id: "other-tab", ms: 7000, n: 3, at: 5, scramble: "R", penalty: "none" }],
+    });
+    window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY, newValue: theirs }));
+    expect(ctx.panel.count).toBe(2);
+  });
   it("clearing needs a second press", () => {
     const ctx = make();
     solve(ctx, 5000);

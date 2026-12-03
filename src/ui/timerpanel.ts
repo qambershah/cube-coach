@@ -14,6 +14,8 @@ import {
   type Solve,
 } from "../stats/solves.js";
 import {
+  MAX_SOLVES,
+  STORAGE_KEY,
   browserBacking,
   load,
   merge,
@@ -114,6 +116,14 @@ export class TimerPanel {
       "Hold the big button (or Space) until it turns green, then let go to start. Press it again to stop.";
     this.wireInput();
     this.wireInterruptions();
+    // Another tab saved solves: merge them in instead of overwriting them on our next save.
+    window.addEventListener("storage", (e) => {
+      if (e.key !== STORAGE_KEY || e.newValue === null) return;
+      const merged = merge(this.solves, parseSolves(e.newValue));
+      if (merged.length === this.solves.length) return;
+      this.solves = merged;
+      this.renderStats();
+    });
 
     this.clearBtn.type = "button";
     this.clearBtn.addEventListener("click", () => {
@@ -217,13 +227,13 @@ export class TimerPanel {
       if (e.isPrimary) this.cancelHold();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.code !== "Space" || this.root.hidden || !this.spaceApplies(e)) return;
+      if (!this.isTimerKey(e) || this.root.hidden || !this.spaceApplies(e)) return;
       e.preventDefault();
       if (e.repeat) return;
       this.down();
     });
     document.addEventListener("keyup", (e) => {
-      if (e.code !== "Space" || this.root.hidden || !this.spaceApplies(e)) return;
+      if (!this.isTimerKey(e) || this.root.hidden || !this.spaceApplies(e)) return;
       e.preventDefault();
       this.up();
     });
@@ -240,6 +250,11 @@ export class TimerPanel {
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) interrupt();
     });
+  }
+
+  /** Space, or Enter while the big button itself has focus (keyboard users expect both on a button). */
+  private isTimerKey(e: KeyboardEvent): boolean {
+    return e.code === "Space" || (e.code === "Enter" && e.target === this.face);
   }
 
   /** Space belongs to the timer unless the user is typing or on another control. */
@@ -339,7 +354,7 @@ export class TimerPanel {
       scramble: this.scramble.text,
       penalty: "none",
     };
-    this.solves = [...before, solve];
+    this.solves = [...before, solve].slice(-MAX_SOLVES);
     this.persist();
     const prevBest = best(forSize(before, this.n));
     const pb = prevBest === null || effective(solve) < prevBest;

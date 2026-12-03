@@ -253,6 +253,9 @@ describe("storage", () => {
       "scramble",
     ]);
   });
+  it("a penalty cannot rescue an implausibly short tap for a time badge", () => {
+    expect(earnedIds([solve(600, { penalty: "+2" })]).has("under-20")).toBe(false);
+  });
   it("when an import has too many solves, the newest are kept", () => {
     const huge = Array.from({ length: MAX_SOLVES + 20 }, (_, i) =>
       solve(1000, { id: `n${String(i)}`, at: i }),

@@ -13,7 +13,7 @@ const MIN_PLAUSIBLE_MS = 2500;
 const under =
   (limitMs: number, n = 3) =>
   (solves: readonly Solve[]): boolean =>
-    forSize(solves, n).some((s) => effective(s) >= MIN_PLAUSIBLE_MS && effective(s) < limitMs);
+    forSize(solves, n).some((s) => s.ms >= MIN_PLAUSIBLE_MS && effective(s) < limitMs); // the tap itself must be plausible, a penalty cannot rescue it
 
 /** Badges are earned from the saved solves alone (nothing else is stored). */
 export const BADGES: readonly Badge[] = [
@@ -86,7 +86,7 @@ export const BADGES: readonly Badge[] = [
       const t = forSize(s, 3);
       let run = 0;
       for (const x of t) {
-        run = effective(x) >= MIN_PLAUSIBLE_MS && effective(x) < 120_000 ? run + 1 : 0;
+        run = x.ms >= MIN_PLAUSIBLE_MS && effective(x) < 120_000 ? run + 1 : 0;
         if (run >= 5) return true;
       }
       return false;
