@@ -40,6 +40,11 @@ export class GuidePanel {
     this.root.hidden = true;
   }
 
+  /** Re-apply visibility after the page switched modes (hidden only when there is nothing to show). */
+  refreshVisibility(): void {
+    this.root.hidden = this.view.kind === "none";
+  }
+
   /** The cube the 3D view should show (the demonstration), or null to show the entered cube. */
   get shown(): Cube | null {
     return this.display;

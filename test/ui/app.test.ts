@@ -24,7 +24,7 @@ describe("app", () => {
 
   it("renders the net (54 stickers), the 3D cube (54 tiles), six colour buttons and a camera button", () => {
     expect(ctx.root.querySelectorAll("button.sticker")).toHaveLength(54);
-    expect(ctx.root.querySelectorAll(".tile")).toHaveLength(54);
+    expect(ctx.root.querySelectorAll(".stage .tile")).toHaveLength(54);
     expect(ctx.root.querySelectorAll("button.swatch")).toHaveLength(6);
     const cam = ctx.root.querySelector<HTMLButtonElement>("button.camera");
     expect(cam?.textContent).toMatch(/camera/i);
@@ -36,7 +36,7 @@ describe("app", () => {
     expect(orange?.getAttribute("aria-checked")).toBe("true");
     sticker(ctx.root, 0).click();
     expect(sticker(ctx.root, 0).dataset["c"]).toBe("4");
-    expect(ctx.root.querySelectorAll(".tile")[0]?.getAttribute("data-c")).toBe("4");
+    expect(ctx.root.querySelectorAll(".stage .tile")[0]?.getAttribute("data-c")).toBe("4");
     expect(orange?.textContent).toContain("2/9"); // the centre plus the tapped sticker
     expect(ctx.root.querySelector(".status-text")?.textContent).toMatch(/47 stickers/);
   });
@@ -64,7 +64,7 @@ describe("app", () => {
     select.value = "5";
     select.dispatchEvent(new Event("change"));
     expect(ctx.root.querySelectorAll("button.sticker")).toHaveLength(150);
-    expect(ctx.root.querySelectorAll(".tile")).toHaveLength(150);
+    expect(ctx.root.querySelectorAll(".stage .tile")).toHaveLength(150);
   });
   it("never puts markup into the page from data (text only)", () => {
     expect(ctx.root.querySelector("script")).toBeNull();
