@@ -29,7 +29,7 @@ test("loads under the production CSP without errors", async ({ page }) => {
   const res = await page.goto("/");
   expect(res?.headers()["content-security-policy"]).toContain("default-src 'self'");
   await expect(page.locator("button.sticker")).toHaveCount(54);
-  await expect(page.locator(".tile")).toHaveCount(54);
+  await expect(page.locator(".stage .tile")).toHaveCount(54);
   expect(problems).toEqual([]);
 });
 
@@ -65,19 +65,23 @@ test("any size works: 5x5 and 7x7 build the net and cube", async ({ page }) => {
   await expect(page.locator("button.sticker")).toHaveCount(150);
   await page.selectOption("#size", "7");
   await expect(page.locator("button.sticker")).toHaveCount(294);
-  await expect(page.locator(".tile")).toHaveCount(294);
+  await expect(page.locator(".stage .tile")).toHaveCount(294);
 });
 
 test("the 3D cube can be dragged to look around", async ({ page }) => {
   await page.goto("/");
-  const before = await page.locator(".cube").evaluate((e) => (e as HTMLElement).style.transform);
-  const box = await page.locator(".scene").boundingBox();
+  const before = await page
+    .locator(".stage .cube")
+    .evaluate((e) => (e as HTMLElement).style.transform);
+  const box = await page.locator(".stage .scene").boundingBox();
   if (!box) throw new Error("no scene");
   await page.mouse.move(box.x + 40, box.y + 40);
   await page.mouse.down();
   await page.mouse.move(box.x + 140, box.y + 90, { steps: 5 });
   await page.mouse.up();
-  const after = await page.locator(".cube").evaluate((e) => (e as HTMLElement).style.transform);
+  const after = await page
+    .locator(".stage .cube")
+    .evaluate((e) => (e as HTMLElement).style.transform);
   expect(after).not.toBe(before);
 });
 
@@ -104,7 +108,7 @@ test("on a phone the camera button is on the first screen, next to the cube", as
   test.skip(!isMobile, "phone only");
   await page.goto("/");
   await expect(page.getByRole("button", { name: /Scan with camera/ })).toBeInViewport();
-  await expect(page.locator(".scene")).toBeInViewport();
+  await expect(page.locator(".stage .scene")).toBeInViewport();
 });
 
 test("stickers stay at least 24px wide at every size on a phone (face tabs for big cubes)", async ({
@@ -154,7 +158,7 @@ test("3D faces follow the net's reading order (U back-to-front, F and R left-to-
   await page.goto("/");
   const BASE: Record<string, number> = { U: 0, R: 9, F: 18 };
   const pos = async (face: string, i: number): Promise<{ x: number; y: number }> =>
-    page.locator(`.tile[data-i="${String((BASE[face] ?? 0) + i)}"]`).evaluate((e) => {
+    page.locator(`.stage .tile[data-i="${String((BASE[face] ?? 0) + i)}"]`).evaluate((e) => {
       const r = e.getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
@@ -237,7 +241,7 @@ test("the on-screen turn lands every sticker where the core says it goes (direct
     if (!move) throw new Error(`cannot parse ${token}`);
     // Tiles move around the DOM while a layer turns, so index them by their sticker number.
     const centres = async (): Promise<{ x: number; y: number }[]> =>
-      page.locator(".tile").evaluateAll((els) => {
+      page.locator(".stage .tile").evaluateAll((els) => {
         const out: { x: number; y: number }[] = [];
         for (const e of els) {
           const r = e.getBoundingClientRect();
@@ -302,10 +306,10 @@ test("editing or resizing in the middle of a turn leaves a clean cube (no stray 
     for (const a of document.getAnimations()) a.finish();
   });
   await expect(page.locator(".layer")).toHaveCount(0);
-  await expect(page.locator(".tile")).toHaveCount(54);
+  await expect(page.locator(".stage .tile")).toHaveCount(54);
   // the 3D cube shows exactly what the net shows
   const same = await page.evaluate(() => {
-    const tiles = [...document.querySelectorAll<HTMLElement>(".tile")];
+    const tiles = [...document.querySelectorAll<HTMLElement>(".stage .tile")];
     const stickers = [...document.querySelectorAll<HTMLElement>("button.sticker")];
     return tiles.every(
       (t) =>
@@ -323,7 +327,7 @@ test("editing or resizing in the middle of a turn leaves a clean cube (no stray 
     for (const a of document.getAnimations()) a.finish();
   });
   await expect(page.locator(".layer")).toHaveCount(0);
-  await expect(page.locator(".tile")).toHaveCount(96);
+  await expect(page.locator(".stage .tile")).toHaveCount(96);
   expect(problems).toEqual([]);
 });
 
@@ -370,7 +374,7 @@ test("every kind of turn lands stickers where the core says (many examples, all 
   await page.selectOption('select[aria-label="Animation speed"]', "0");
   const seen = new Set<string>();
   const centres = async (): Promise<{ x: number; y: number }[]> =>
-    page.locator(".tile").evaluateAll((els) => {
+    page.locator(".stage .tile").evaluateAll((els) => {
       const out: { x: number; y: number }[] = [];
       for (const e of els) {
         const r = e.getBoundingClientRect();
@@ -428,7 +432,7 @@ test("Clear, Solved cube and Try an example in the middle of a turn also leave t
   await page.goto("/");
   const matches = async (): Promise<boolean> =>
     page.evaluate(() => {
-      const tiles = [...document.querySelectorAll<HTMLElement>(".tile")];
+      const tiles = [...document.querySelectorAll<HTMLElement>(".stage .tile")];
       const stickers = [...document.querySelectorAll<HTMLElement>("button.sticker")];
       return (
         tiles.length === stickers.length &&
@@ -666,4 +670,181 @@ test("5x5 scan overlay and previews follow the cube size", async ({ page }) => {
   await page.selectOption("#size", "5");
   await page.getByRole("button", { name: "Scan with camera" }).click();
   await expect(page.locator(".scan-cell")).toHaveCount(25);
+});
+
+async function openTimer(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await expect(page.locator(".timer")).toBeVisible();
+}
+
+test("timer: hold Space, release, run, stop; the solve is kept after a reload and earns a badge", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await openTimer(page);
+  await expect(page.locator(".timer-scramble")).not.toBeEmpty();
+  await page.locator(".timer-face").focus();
+  await page.keyboard.down("Space");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "ready");
+  await page.keyboard.up("Space");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "running");
+  await page.waitForTimeout(700);
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "stopped");
+  await expect(page.locator(".timer-result")).toContainText(/0\.[6-9]\d|1\.\d\d/);
+  await expect(page.locator('.badge[data-earned="true"]')).toContainText(["First solve"]);
+  await page.reload();
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await expect(page.locator(".timer-stats")).toContainText("Solves1");
+  await expect(page.locator('.badge[data-earned="true"]').first()).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test("timer: works with a finger (touch hold and tap) and the page does not scroll", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "touch only");
+  await openTimer(page);
+  const box = await page.locator(".timer-face").boundingBox();
+  if (!box) throw new Error("no timer");
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const client = await page.context().newCDPSession(page);
+  const touch = async (type: "touchStart" | "touchEnd"): Promise<void> => {
+    await client.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: cx, y: cy }],
+    });
+  };
+  await touch("touchStart");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "ready");
+  await touch("touchEnd");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "running");
+  await page.waitForTimeout(400);
+  await touch("touchStart");
+  await touch("touchEnd");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "stopped");
+  await expect(page.locator(".timer-stats")).toContainText("Solves1");
+});
+
+test("timer: Space does not scroll the page or leak to other controls; +2 and DNF update the result", async ({
+  page,
+}) => {
+  await openTimer(page);
+  await page.locator(".timer-face").focus();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(400);
+  await page.keyboard.up("Space");
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Space");
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  await page.getByRole("button", { name: "+2", exact: true }).click();
+  await expect(page.locator(".timer-result")).toContainText("+");
+  await page.getByRole("button", { name: "DNF", exact: true }).click();
+  await expect(page.locator(".timer-result")).toContainText("DNF");
+});
+
+test("timer: export gives a JSON file; importing it elsewhere adds the solves; junk is refused", async ({
+  page,
+}, testInfo) => {
+  await openTimer(page);
+  for (let i = 0; i < 2; i++) {
+    await page.locator(".timer-face").focus();
+    await page.keyboard.down("Space");
+    await page.waitForTimeout(400);
+    await page.keyboard.up("Space");
+    await page.waitForTimeout(150);
+    await page.keyboard.press("Space");
+  }
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export solves" }).click(),
+  ]);
+  const file = testInfo.outputPath("solves.json");
+  await download.saveAs(file);
+  const text = (await import("node:fs")).readFileSync(file, "utf8");
+  expect((JSON.parse(text) as { solves: unknown[] }).solves).toHaveLength(2);
+  await page.getByRole("button", { name: "Clear all solves" }).click();
+  await page.getByRole("button", { name: /Really delete/ }).click();
+  await expect(page.locator(".timer-stats")).toContainText("Solves0");
+  await page.locator('.timer input[type="file"]').setInputFiles(file);
+  await expect(page.locator(".timer-notice")).toContainText("Imported 2 new solves");
+  await expect(page.locator(".timer-stats")).toContainText("Solves2");
+  // junk
+  const junk = testInfo.outputPath("junk.json");
+  (await import("node:fs")).writeFileSync(
+    junk,
+    '{"solves":[{"id":"<script>alert(1)</script>","ms":"abc"}]}',
+  );
+  await page.locator('.timer input[type="file"]').setInputFiles(junk);
+  await expect(page.locator(".timer-notice")).toContainText("No solves were found");
+  await expect(page.locator(".timer-stats")).toContainText("Solves2");
+});
+
+test("timer: scramble previews the cube; each size has its own length; no accessibility violations", async ({
+  page,
+}) => {
+  await openTimer(page);
+  expect(
+    ((await page.locator(".timer-scramble").textContent()) ?? "").trim().split(/\s+/),
+  ).toHaveLength(25);
+  await page.selectOption('select[aria-label="Puzzle size for the timer"]', "5");
+  expect(
+    ((await page.locator(".timer-scramble").textContent()) ?? "").trim().split(/\s+/),
+  ).toHaveLength(60);
+  await expect(page.locator(".timer .tile")).toHaveCount(150);
+  let results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+});
+
+test("switching between Learn and Timer keeps both working and nothing sticks out at 320px", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await expect(page.locator(".entry")).toBeHidden();
+  await page.getByRole("button", { name: "Learn", exact: true }).click();
+  await expect(page.locator(".entry")).toBeVisible();
+  await expect(page.locator(".timer")).toBeHidden();
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await expect(page.locator(".guide")).toBeVisible();
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await expect(page.locator(".guide")).toBeHidden();
+  await page.getByRole("button", { name: "Learn", exact: true }).click();
+  await expect(page.locator(".guide")).toBeVisible();
+});
+
+test("timer: switching to Learn mid-run discards the run; Space works right after opening the Timer; the camera is off", async ({
+  page,
+}) => {
+  await useCanvasCamera(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  await expect(page.locator(".scan")).toBeVisible();
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await expect(page.locator(".scan")).toBeHidden(); // leaving Learn closes the camera
+  // Space works straight away (focus is on the timer)
+  await page.keyboard.down("Space");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "ready");
+  await page.keyboard.up("Space");
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "running");
+  await page.getByRole("button", { name: "Learn", exact: true }).click();
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await expect(page.locator(".timer-face")).toHaveAttribute("data-state", "idle");
+  await expect(page.locator(".timer-face")).toHaveText("0.00");
+  await expect(page.locator(".timer-stats")).toContainText("Solves0");
 });

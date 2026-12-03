@@ -16,6 +16,7 @@ import {
 } from "./store.js";
 import { colourCounts } from "../core/index.js";
 import { GuidePanel } from "./guidepanel.js";
+import { TimerPanel, type TimerOptions } from "./timerpanel.js";
 import { ScanPanel, browserCamera, type MediaSource } from "./scanpanel.js";
 
 const SIZES = [2, 3, 4, 5, 6, 7] as const;
@@ -25,6 +26,7 @@ export function mountApp(
   root: HTMLElement,
   store = new Store(initialState()),
   cameraSource: MediaSource = browserCamera,
+  timerOptions: TimerOptions = {},
 ): Store {
   const header = el("header", "top");
   header.append(el("h1", "title", "Cube Coach"));
@@ -40,6 +42,18 @@ export function mountApp(
   }
   sizeLabel.append(sizeSelect);
   header.append(sizeLabel);
+  const tabs = el("nav", "modes");
+  tabs.setAttribute("aria-label", "Mode");
+  const modeButtons = [
+    { id: "learn", label: "Learn" },
+    { id: "timer", label: "Timer" },
+  ].map((m) => {
+    const b = el("button", "tab", m.label);
+    b.type = "button";
+    b.dataset["mode"] = m.id;
+    tabs.append(b);
+    return b;
+  });
 
   const cubeView = new CubeView();
   const stage = el("section", "stage");
@@ -141,9 +155,28 @@ export function mountApp(
   const guide = new GuidePanel(store, cubeView, () => {
     cubeView.render(guide.shown ?? store.state.cube, new Set(), guide.focus);
   });
+  const timer = new TimerPanel(timerOptions);
   const main = el("main", "layout");
-  main.append(stage, guide.root, entry, status);
-  root.replaceChildren(header, main);
+  main.append(stage, guide.root, entry, status, timer.root);
+  const learnParts = [stage, entry, status];
+  const setMode = (mode: string): void => {
+    const learn = mode === "learn";
+    main.dataset["mode"] = mode;
+    for (const part of learnParts) part.hidden = !learn;
+    if (!learn) guide.root.hidden = true;
+    else guide.refreshVisibility();
+    sizeLabel.hidden = !learn;
+    if (!learn && scan.isOpen) scan.close(); // never leave the camera on behind the timer
+    timer.visible = !learn;
+    for (const b of modeButtons) b.setAttribute("aria-pressed", String(b.dataset["mode"] === mode));
+  };
+  for (const b of modeButtons) {
+    b.addEventListener("click", () => {
+      setMode(b.dataset["mode"] ?? "learn");
+    });
+  }
+  root.replaceChildren(header, tabs, main);
+  setMode("learn");
 
   sizeSelect.addEventListener("change", () => {
     store.update((s) => resize(s, Number(sizeSelect.value)));
