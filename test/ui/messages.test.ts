@@ -55,6 +55,7 @@ describe("status messages", () => {
     const st = analyse(c);
     expect(st.details.join(" ")).toMatch(/flipped/);
     expect(st.highlights).toEqual([]);
+    expect(st.text).not.toMatch(/Highlighted/); // nothing is outlined, so don't promise it
   });
   it("other sizes check colour counts and say guidance is coming", () => {
     expect(analyse(solved(4)).kind).toBe("ok");

@@ -69,6 +69,7 @@ export function analyse(cube: Cube): Status {
   if (cube.n === 3) {
     // Piece checks come first: they can point at the exact stickers, which a colour count can't.
     const v = validate3(cube);
+    const highlights = v.ok ? [] : [...new Set(v.issues.flatMap((i) => [...i.stickers]))];
     if (v.ok)
       return {
         kind: "ok",
@@ -78,9 +79,12 @@ export function analyse(cube: Cube): Status {
       };
     return {
       kind: "problem",
-      text: "This cube can't be right yet. Highlighted stickers are the ones to check.",
+      text:
+        highlights.length > 0
+          ? "This cube can't be right yet. Highlighted stickers are the ones to check."
+          : "This cube can't be right yet. Check the points below against your cube.",
       details: [...v.issues.map((i) => describeIssue(i, cube)), ...countDetails],
-      highlights: [...new Set(v.issues.flatMap((i) => [...i.stickers]))],
+      highlights,
     };
   }
   if (off.length > 0) {

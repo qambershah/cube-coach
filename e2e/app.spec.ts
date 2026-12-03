@@ -177,3 +177,19 @@ test("no accessibility violations in dark mode or at 7x7", async ({ page }) => {
   results = await new AxeBuilder({ page }).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 });
+
+test("no sideways scroll on very narrow screens (320 and 360 px), at 3x3 and 7x7", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const n of [3, 7]) {
+      await page.selectOption("#size", String(n));
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${String(width)}px, ${String(n)}x${String(n)}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
