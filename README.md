@@ -22,3 +22,10 @@ npm run check      # typecheck, lint, format, tests, build (same as CI)
 - `src/` UI (from P3)
 - `test/` Vitest unit and property tests
 - `public/_headers` security headers (CSP etc.) for the static host
+
+## Tests
+
+- `npm test` unit + property tests (Vitest; UI logic under happy-dom)
+- `HEAVY=1 npm run test:heavy` 5,000-state solver soak test
+- `npm run e2e` Playwright end-to-end tests on a phone and a desktop viewport, run against the built app
+  under the production Content-Security-Policy (uses the Chrome already installed; also runs axe accessibility checks)

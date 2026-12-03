@@ -1,2 +1,5 @@
-// UI entry point (filled in from P3).
-export {};
+import "./ui/style.css";
+import { mountApp } from "./ui/app.js";
+
+const root = document.getElementById("app");
+if (root) mountApp(root);
