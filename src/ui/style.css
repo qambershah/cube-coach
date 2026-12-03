@@ -484,3 +484,84 @@ select:focus-visible {
     color: #0b0c0f;
   }
 }
+
+/* ---- camera scan ---- */
+.scan[hidden] {
+  display: none;
+}
+.scan {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.scan-title {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+}
+.scan-hold {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.scan-frame {
+  --ratio: 4 / 3;
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  aspect-ratio: var(--ratio);
+  margin: 0 auto 8px;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.scan-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scan-video.mirrored {
+  transform: scaleX(-1);
+}
+.scan-overlay {
+  position: absolute;
+  left: 15%;
+  top: 15%;
+  width: 70%;
+  height: 70%;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), 1fr);
+  grid-template-rows: repeat(var(--n, 3), 1fr);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.scan-cell {
+  border: 1px solid rgb(255 255 255 / 0.55);
+}
+.scan-message {
+  margin: 0 0 8px;
+  min-height: 1.4em;
+}
+.scan-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.scan-preview {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), 1fr);
+  width: 42px;
+  height: 42px;
+  gap: 1px;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.scan-preview[data-taken="false"] {
+  opacity: 0.4;
+}
+.scan-preview i {
+  display: block;
+}
