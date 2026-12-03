@@ -445,7 +445,7 @@ select:focus-visible {
   border: 1px solid var(--line);
 }
 .mv[data-state="done"] {
-  opacity: 0.45;
+  color: var(--muted);
   text-decoration: line-through;
 }
 .mv[data-state="next"] {

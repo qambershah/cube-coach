@@ -29,6 +29,7 @@ export class GuidePanel {
   private busy = false;
   private token = 0;
   private speed = 1;
+  private playing = false;
 
   constructor(
     private readonly store: Store,
@@ -55,6 +56,7 @@ export class GuidePanel {
     this.cube = cube;
     this.token++; // stop any playback that belonged to the previous cube
     this.busy = false;
+    this.playing = false;
     this.idx = 0;
     if (!usable) {
       this.step = null;
@@ -82,13 +84,24 @@ export class GuidePanel {
     this.busy = true;
     this.refreshButtons();
     const next = apply(display, m);
-    await this.player.animate(m, this.ms(), next);
+    try {
+      await this.player.animate(m, this.ms(), next);
+    } catch {
+      /* the view couldn't animate; the state below still advances */
+    }
     if (my !== this.token) return false;
     this.display = next;
     this.idx++;
     this.busy = false;
+    const hadFocus = this.buttons["next"] === document.activeElement;
     this.refresh();
     this.onVisual();
+    const total = this.view.moves.length;
+    const last = this.view.notation.split(" ")[this.idx - 1] ?? "";
+    this.announce(
+      `Move ${String(this.idx)} of ${String(total)} done: ${last}.${this.idx >= total ? " All moves done. Press the next step button when your cube matches." : ""}`,
+    );
+    if (hadFocus && this.idx >= total) this.buttons["done"]?.focus();
     return true;
   }
 
@@ -102,7 +115,11 @@ export class GuidePanel {
     this.busy = true;
     this.refreshButtons();
     const prev = apply(display, undo);
-    await this.player.animate(undo, this.ms(), prev);
+    try {
+      await this.player.animate(undo, this.ms(), prev);
+    } catch {
+      /* see forward() */
+    }
     if (my !== this.token) return;
     this.display = prev;
     this.idx--;
@@ -111,10 +128,26 @@ export class GuidePanel {
     this.onVisual();
   }
 
+  /** Read through a method: Pause changes the flag while forward() is awaited. */
+  private isPlaying(): boolean {
+    return this.playing;
+  }
+
   private async playAll(): Promise<void> {
+    if (this.playing) {
+      this.playing = false; // Pause: let the current move finish, then stop
+      this.refreshButtons();
+      return;
+    }
     const my = this.token;
-    while (my === this.token && this.idx < this.view.moves.length) {
+    this.playing = true;
+    this.refreshButtons();
+    while (my === this.token && this.isPlaying() && this.idx < this.view.moves.length) {
       if (!(await this.forward())) break;
+    }
+    if (my === this.token) {
+      this.playing = false;
+      this.refreshButtons();
     }
   }
 
@@ -138,14 +171,26 @@ export class GuidePanel {
   private buttons: Record<string, HTMLButtonElement> = {};
   private movesEl = el("p", "guide-moves");
 
+  private live = el("p", "sr-only");
+
+  private announce(text: string): void {
+    this.live.textContent = text;
+  }
+
   private build(): void {
     const v = this.view;
+    const hadFocus = this.root.contains(document.activeElement);
     this.root.hidden = v.kind === "none";
     this.root.replaceChildren();
     this.buttons = {};
     if (v.kind === "none") return;
 
-    this.root.append(el("h2", "guide-title", v.title));
+    this.live = el("p", "sr-only");
+    this.live.setAttribute("role", "status");
+    const heading = el("h2", "guide-title", v.title);
+    heading.tabIndex = -1; // so focus can land here after the panel is rebuilt for a new step
+    this.root.append(heading, this.live);
+    if (hadFocus) heading.focus();
     if (v.kind !== "solved") {
       const bar = el("div", "guide-progress");
       bar.setAttribute("aria-hidden", "true");
@@ -227,7 +272,13 @@ export class GuidePanel {
     this.movesEl.replaceChildren(
       ...v.notation.split(" ").map((tok, i) => {
         const s = el("span", "mv", tok);
-        s.dataset["state"] = i < this.idx ? "done" : i === this.idx ? "next" : "todo";
+        const state = i < this.idx ? "done" : i === this.idx ? "next" : "todo";
+        s.dataset["state"] = state;
+        s.setAttribute(
+          "aria-label",
+          `${tok}, ${state === "next" ? "next move" : state === "done" ? "done" : "to do"}`,
+        );
+        if (state === "next") s.setAttribute("aria-current", "step");
         return s;
       }),
     );
@@ -243,7 +294,9 @@ export class GuidePanel {
     set("restart", this.busy || this.idx === 0);
     set("back", this.busy || this.idx === 0);
     set("next", this.busy || this.idx >= total);
-    set("play", this.busy || this.idx >= total);
+    set("play", !this.playing && (this.busy || this.idx >= total));
+    const play = this.buttons["play"];
+    if (play) play.textContent = this.playing ? "Pause" : "Play all";
     set("done", this.busy);
   }
 }

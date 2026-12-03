@@ -40,18 +40,18 @@ export const CASE_TIPS: Record<(typeof STEP_CASES)[number], string> = {
     "This edge is stuck in the wrong middle slot. The first part pops it out, then it goes in the right place.",
   "edge-flipped-in-slot":
     "This edge is in the right place but flipped. The first part pops it out, then it goes in the right way.",
-  dot: "Only the yellow centre shows on top (a dot). One go makes an L, the next makes a line, then the cross.",
+  dot: "Only the yellow centre shows on top (a dot). This takes more than one go; the moves below include all of them.",
   "l-shape":
-    "Two yellow edges form an L. Hold it so the L points to the back and left, then do the move.",
-  line: "Two yellow edges form a line. Hold it left-to-right, then do the move.",
+    "Two yellow edges form an L. The moves below already include the turn that lines it up, so keep holding the cube as it is: white at the bottom, green facing you.",
+  line: "Two yellow edges form a line. The moves below already include any turn needed, so keep holding the cube as it is: white at the bottom, green facing you.",
   "two-edges-adjacent":
-    "Two neighbouring edges already match their centres. Hold them at the back and right, then swap.",
+    "Two neighbouring edges already match their centres. The moves below include the turns that line things up, so keep your grip and just follow them.",
   "two-edges-opposite":
-    "Two opposite edges already match their centres. Do the swap, check, and repeat if needed.",
+    "Two opposite edges already match their centres. The moves below include every turn needed, so keep your grip and follow them.",
   "one-corner-correct":
-    "One yellow corner is already in its place. Hold it at the front right and cycle the other three.",
+    "One yellow corner is already in its place. The moves below cycle the other three; keep holding the cube as it is and follow them.",
   "no-corner-correct":
-    "No yellow corner is in its place. Do the cycle once from any side, then check again.",
+    "No yellow corner is in its place. The moves below cycle corners until they fit; keep holding the cube as it is and follow them.",
   "corner-twist":
     "Do this block without stopping. It twists each yellow corner in turn, so the lower layers will look wrong until the end.",
   "final-auf": "Almost there: just turn the top layer until everything lines up.",
@@ -105,8 +105,8 @@ export function viewOf(step: Step | null): StepView {
       intro,
       tip:
         stage === 1
-          ? "First, hold the cube with the white centre on top."
-          : "Turn the whole cube over so the white centre is at the bottom (keep your grip, don't turn any layers).",
+          ? "First, hold the cube with the white centre on top and green facing you."
+          : "Roll the cube sideways twice (as the 3D view shows) so the white centre ends at the bottom, and keep green facing you. After this, the diagram shows your cube as you now hold it.",
       notation: format(step.moves, 3),
       lines: describeMoves(step.moves),
       atomic: false,

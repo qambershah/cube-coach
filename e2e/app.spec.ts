@@ -280,3 +280,141 @@ test("the on-screen turn lands every sticker where the core says it goes (direct
     await expect(page.locator(".layer")).toHaveCount(0);
   }
 });
+
+test("editing or resizing in the middle of a turn leaves a clean cube (no stray layers, right tile count)", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await page.selectOption('select[aria-label="Animation speed"]', "0"); // slow
+  await page.getByRole("button", { name: "Next move" }).click();
+  await page.waitForFunction(() => document.getAnimations().some((a) => a.playState === "running"));
+  // Paint a front-face sticker a different colour from what it has, so the edit really changes the cube.
+  const target = page.locator('button.sticker:not([disabled])[data-f="2"]').first();
+  const now = Number(await target.getAttribute("data-c"));
+  await page.locator(`button.swatch[data-c="${String((now + 1) % 6)}"]`).click();
+  await target.click(); // edit mid-turn
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) a.finish();
+  });
+  await expect(page.locator(".layer")).toHaveCount(0);
+  await expect(page.locator(".tile")).toHaveCount(54);
+  // the 3D cube shows exactly what the net shows
+  const same = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll<HTMLElement>(".tile")];
+    const stickers = [...document.querySelectorAll<HTMLElement>("button.sticker")];
+    return tiles.every(
+      (t) =>
+        stickers.find((s) => s.dataset["i"] === t.dataset["i"])?.dataset["c"] === t.dataset["c"],
+    );
+  });
+  expect(same).toBe(true);
+
+  // and again with a size change while a turn is running
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await page.getByRole("button", { name: "Next move" }).click();
+  await page.waitForFunction(() => document.getAnimations().some((a) => a.playState === "running"));
+  await page.selectOption("#size", "4");
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) a.finish();
+  });
+  await expect(page.locator(".layer")).toHaveCount(0);
+  await expect(page.locator(".tile")).toHaveCount(96);
+  expect(problems).toEqual([]);
+});
+
+test("Play all can be paused; focus moves to the new step after 'next step'", async ({ page }) => {
+  await page.goto("/");
+  // find an example whose first step has at least two moves, so there is something left to pause before
+  let total = 0;
+  for (let i = 0; i < 80 && total < 2; i++) {
+    await page.getByRole("button", { name: "Try an example" }).click();
+    total = await page.locator(".mv").count();
+  }
+  expect(total).toBeGreaterThanOrEqual(2);
+  await page.selectOption('select[aria-label="Animation speed"]', "0");
+  await page.getByRole("button", { name: "Play all" }).click();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByRole("button", { name: "Play all" })).toBeEnabled({ timeout: 15_000 });
+  const done = await page.locator('.mv[data-state="done"]').count();
+  expect(done).toBeGreaterThanOrEqual(1);
+  expect(done).toBeLessThan(total);
+  await page.getByRole("button", { name: /next step/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".guide-title")).toBeFocused();
+});
+
+test("no accessibility violations with guidance showing (light and dark)", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await expect(page.locator(".guide")).toBeVisible();
+  let results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+});
+
+test("every kind of turn lands stickers where the core says (many examples, all faces and turn sizes)", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop covers the geometry");
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await page.selectOption('select[aria-label="Animation speed"]', "0");
+  const seen = new Set<string>();
+  const centres = async (): Promise<{ x: number; y: number }[]> =>
+    page.locator(".tile").evaluateAll((els) => {
+      const out: { x: number; y: number }[] = [];
+      for (const e of els) {
+        const r = e.getBoundingClientRect();
+        out[Number((e as HTMLElement).dataset["i"])] = {
+          x: r.x + window.scrollX + r.width / 2,
+          y: r.y + window.scrollY + r.height / 2,
+        };
+      }
+      return out;
+    });
+  for (let example = 1; example <= 70 && seen.size < 18; example++) {
+    await page.getByRole("button", { name: "Try an example" }).click();
+    // walk a few moves of the step, checking each one
+    const moves = await page.locator(".mv").allTextContents();
+    for (const token of moves.slice(0, 3)) {
+      const m = parse(token, 3)[0];
+      if (!m) throw new Error(`cannot parse ${token}`);
+      const before = await centres();
+      await page.getByRole("button", { name: "Next move" }).click();
+      await page.waitForFunction(() =>
+        document.getAnimations().some((a) => a.playState === "running"),
+      );
+      await page.evaluate(() => {
+        for (const a of document.getAnimations()) {
+          a.pause();
+          const t = a.effect?.getComputedTiming().duration;
+          if (typeof t === "number") a.currentTime = t;
+        }
+      });
+      const during = await centres();
+      const perm = movePerm(3, m.face, m.lo, m.hi, m.turns);
+      for (let j = 0; j < 54; j++) {
+        const i = perm[j] as number;
+        if (i === j) continue;
+        const got = during[i];
+        const want = before[j];
+        if (!got || !want) throw new Error("missing tile");
+        expect(
+          Math.hypot(got.x - want.x, got.y - want.y),
+          `${token}: ${String(i)} -> ${String(j)}`,
+        ).toBeLessThan(4);
+      }
+      seen.add(token);
+      await page.evaluate(() => {
+        for (const a of document.getAnimations()) a.finish();
+      });
+    }
+  }
+  expect(seen.size).toBeGreaterThanOrEqual(14);
+});

@@ -28,6 +28,8 @@ export class CubeView {
   private last: Uint8Array | null = null;
   private lastBad: ReadonlySet<number> = new Set();
   private lastFocus: ReadonlySet<number> = new Set();
+  /** The turn in progress, if any, so it can be cleaned up whatever happens (edit, resize, next turn). */
+  private cur: { anim: Animation; layer: HTMLElement; moving: HTMLElement[] } | null = null;
 
   constructor() {
     this.root.append(this.cubeEl);
@@ -84,7 +86,26 @@ export class CubeView {
         }
   }
 
+  private isCurrent(anim: Animation): boolean {
+    return this.cur !== null && this.cur.anim === anim;
+  }
+
+  /** Cancel a turn in progress and put its tiles back where they belong. */
+  private stop(): void {
+    const c = this.cur;
+    if (!c) return;
+    this.cur = null;
+    c.anim.cancel();
+    this.cubeEl.append(...c.moving);
+    c.layer.remove();
+  }
+
   render(cube: Cube, bad: ReadonlySet<number>, focus: ReadonlySet<number> = new Set()): void {
+    this.stop();
+    this.paint(cube, bad, focus);
+  }
+
+  private paint(cube: Cube, bad: ReadonlySet<number>, focus: ReadonlySet<number>): void {
     if (cube.n !== this.n) this.build(cube.n);
     const prev = this.last;
     this.tiles.forEach((t, i) => {
@@ -107,34 +128,38 @@ export class CubeView {
    * The tiles of the turning layers ride inside a group that is rotated about the cube's centre.
    */
   async animate(m: Move, ms: number, next: Cube): Promise<void> {
+    this.stop();
     if (next.n !== this.n || typeof this.cubeEl.animate !== "function" || ms <= 0) {
-      this.render(next, this.lastBad, this.lastFocus);
+      this.paint(next, this.lastBad, this.lastFocus);
       return;
     }
     const perm = movePerm(this.n, m.face, m.lo, m.hi, 1);
+    // Centre stickers of the turning face stay put (perm[i] === i), which looks right.
     const whole = m.lo === 1 && m.hi === this.n;
     const moving = this.tiles.filter((_, i) => whole || perm[i] !== i);
     const layer = el("div", "layer");
     this.cubeEl.append(layer);
     layer.append(...moving);
     const nv = normalOf(m.face);
+    const axis = `${String(nv[0])}, ${String(-nv[1])}, ${String(nv[2])}`;
     const deg = m.turns === 3 ? -90 : m.turns * 90;
     const anim = layer.animate(
       [
-        { transform: "rotate3d(0, 0, 1, 0deg)" },
-        {
-          transform: `rotate3d(${String(nv[0])}, ${String(-nv[1])}, ${String(nv[2])}, ${String(deg)}deg)`,
-        },
+        { transform: `rotate3d(${axis}, 0deg)` },
+        { transform: `rotate3d(${axis}, ${String(deg)}deg)` },
       ],
       { duration: ms * (m.turns === 2 ? 1.6 : 1), easing: "ease-in-out", fill: "forwards" },
     );
+    this.cur = { anim, layer, moving };
     try {
       await anim.finished;
     } catch {
-      /* cancelled: fall through and show the end state */
+      /* cancelled by stop(): someone else already cleaned up */
     }
+    if (!this.isCurrent(anim)) return; // cancelled or replaced: the newer render/animation owns the view
+    this.cur = null;
     this.cubeEl.append(...moving);
     layer.remove();
-    this.render(next, this.lastBad, this.lastFocus);
+    this.paint(next, this.lastBad, this.lastFocus);
   }
 }
