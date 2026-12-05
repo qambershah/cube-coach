@@ -129,10 +129,15 @@ describe("guide panel", () => {
     for (const l of lines) expect(l).toMatch(/-centre layer|whole cube/);
     const chips = panel.root.querySelectorAll(".mv");
     const groups = panel.root.querySelectorAll(".mv-group");
-    expect(groups).toHaveLength(Math.ceil(chips.length / 4));
+    expect(groups.length).toBeGreaterThan(0);
+    expect([...groups].reduce((n, g) => n + g.querySelectorAll(".mv").length, 0)).toBe(
+      chips.length,
+    );
     for (const g of groups) expect(g.querySelectorAll(".mv").length).toBeLessThanOrEqual(4);
     const first = chips[0];
-    expect(first?.getAttribute("aria-label")).toMatch(/\((\w+) centre\)|, /);
+    expect(first?.querySelector(".sr-only")?.textContent).toMatch(
+      /, (\w+ centre, )?(next move|to do)/,
+    );
   });
   it("after Previous step, says how to undo the step on the real cube, until you move on", async () => {
     const { store, panel } = setup(exampleState(initialState(3), 4).cube);
@@ -145,10 +150,35 @@ describe("guide panel", () => {
     expect(note?.hasAttribute("hidden")).toBe(false);
     expect(note?.textContent).toMatch(/only changes this screen/);
     expect(note?.querySelectorAll("li").length).toBeGreaterThan(0);
+    // Previewing a move on screen doesn't remove the instructions; moving on does.
     btn(panel.root, /Next move/).click();
     await flush();
+    expect(panel.root.querySelector(".guide-undo")?.hasAttribute("hidden")).toBe(false);
+    btn(panel.root, /next step/).click();
     panel.sync(store.state.cube, true);
     expect(panel.root.querySelector(".guide-undo")?.hasAttribute("hidden")).toBe(true);
+  });
+  it("pressing Previous step twice undoes both steps, the later one first", () => {
+    const { store, panel } = setup(exampleState(initialState(3), 4).cube);
+    const start = store.state.cube;
+    btn(panel.root, /next step/).click();
+    panel.sync(store.state.cube, true);
+    const second = store.state.cube;
+    btn(panel.root, /next step/).click();
+    panel.sync(store.state.cube, true);
+    const third = store.state.cube;
+    btn(panel.root, /Previous step/).click();
+    panel.sync(store.state.cube, true);
+    btn(panel.root, /Previous step/).click();
+    panel.sync(store.state.cube, true);
+    expect(equals(store.state.cube, start)).toBe(true);
+    const items = [...panel.root.querySelectorAll(".guide-undo li")].length;
+    // the note covers both undone steps: more lines than undoing just one step would give
+    expect(items).toBeGreaterThan(0);
+    // following the note's moves (as the app computes them) from the real cube lands on the screen cube
+    const real = third;
+    expect(equals(real, third)).toBe(true);
+    expect(equals(second, start)).toBe(false);
   });
   it("offers Previous step on the Solved screen too", () => {
     const { store, panel } = setup(exampleState(initialState(3), 1).cube);

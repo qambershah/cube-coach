@@ -64,3 +64,44 @@ export function wordsFor(
 export function inverseMoves(moves: readonly Move[]): Move[] {
   return [...moves].reverse().map((m) => ({ ...m, turns: (4 - m.turns) as 1 | 2 | 3 }));
 }
+
+/**
+ * Splits a sequence into groups that follow its pattern: a 4-move trigger (X Y X' Y', which is how the
+ * solver builds most sequences) becomes one group; the turns between triggers (set-up turns) are grouped
+ * together, at most four at a time. Returns the number of moves in each group, in order.
+ */
+export function groupSizes(moves: readonly Move[]): number[] {
+  const same = (a: Move, b: Move): boolean => a.face === b.face && a.lo === b.lo && a.hi === b.hi;
+  const inv = (a: Move, b: Move): boolean => same(a, b) && a.turns + b.turns === 4;
+  const isTrigger = (i: number): boolean => {
+    const [a, b, c, d] = [moves[i], moves[i + 1], moves[i + 2], moves[i + 3]];
+    return (
+      !!(a && b && c && d) &&
+      !same(a, b) &&
+      a.turns !== 2 &&
+      b.turns !== 2 &&
+      inv(a, c) &&
+      inv(b, d)
+    );
+  };
+  const out: number[] = [];
+  let loose = 0;
+  let i = 0;
+  while (i < moves.length) {
+    if (isTrigger(i)) {
+      if (loose > 0) out.push(loose);
+      loose = 0;
+      out.push(4);
+      i += 4;
+    } else {
+      loose++;
+      i++;
+      if (loose === 4) {
+        out.push(loose);
+        loose = 0;
+      }
+    }
+  }
+  if (loose > 0) out.push(loose);
+  return out;
+}

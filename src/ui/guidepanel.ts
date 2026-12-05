@@ -11,7 +11,7 @@ import { el } from "./dom.js";
 import type { Store } from "./store.js";
 import { arrowFor, miniNet } from "./mininet.js";
 import { colourName } from "./palette.js";
-import { holdLine, inverseMoves, wordsFor } from "./words.js";
+import { groupSizes, holdLine, inverseMoves, wordsFor } from "./words.js";
 import { STAGE_GOALS, STAGE_TITLES, viewOf, type StepView } from "./tips.js";
 
 /** What the panel needs from the 3D view. */
@@ -54,7 +54,7 @@ export class GuidePanel {
   private after: Cube | null = null;
   /** After "Previous step": how to undo the step on the real cube. */
   private undoEl: HTMLElement | null = null;
-  private undo: { notation: string; lines: string[] } | null = null;
+  private undo: { real: Cube; moves: Move[] } | null = null;
 
   constructor(
     private readonly store: Store,
@@ -119,8 +119,6 @@ export class GuidePanel {
     const m = this.view.moves[this.idx];
     if (!m) return false;
     const my = this.token;
-    this.undo = null;
-    if (this.undoEl) this.undoEl.hidden = true;
     this.busy = true;
     this.refreshButtons();
     const next = apply(display, m);
@@ -204,7 +202,7 @@ export class GuidePanel {
     const { cube } = this;
     if (!cube || this.busy || this.view.moves.length === 0) return;
     const next = this.after ?? applyAll(cube, this.view.moves);
-    this.undo = null;
+    this.undo = null; // moving on: the undo instructions are no longer needed
     this.past.push({ cube, moves: this.view.moves });
     this.expect = next;
     this.store.update((s) => ({ ...s, cube: next }));
@@ -214,17 +212,17 @@ export class GuidePanel {
     if (this.busy) return;
     const prev = this.past.pop();
     if (!prev) return;
-    // Only this screen goes back; the real cube is still where the step left it, so say how to undo that.
-    const inv = inverseMoves(prev.moves);
-    const from = this.cube;
-    if (from) {
-      this.undo = {
-        notation: format(inv, 3),
-        lines: wordsFor(from, inv).lines,
-      };
-    }
+    // Only this screen goes back; the real cube is still where it was, so keep adding to how to undo that
+    // (pressing Previous step twice means undoing both steps, the later one first).
+    const real = this.undo?.real ?? this.cube;
+    if (real)
+      this.undo = { real, moves: [...(this.undo?.moves ?? []), ...inverseMoves(prev.moves)] };
     this.expect = prev.cube;
     this.store.update((s) => ({ ...s, cube: prev.cube }));
+    if (this.undo)
+      this.announce(
+        "Previous step. Your real cube is unchanged: the undo instructions are shown below.",
+      );
   }
 
   // ---- DOM ----
@@ -389,20 +387,21 @@ export class GuidePanel {
   private undoNote(): HTMLElement {
     const box = el("div", "guide-undo");
     this.undoEl = box;
-    box.setAttribute("role", "status");
     const u = this.undo;
     box.hidden = !u;
     if (!u) return box;
+    const lines = wordsFor(u.real, u.moves).lines;
     box.append(
       el(
         "p",
         undefined,
-        "Previous step only changes this screen. Your real cube is still where that step left it. To undo that step on your cube, do these moves in order, then carry on:",
+        "Previous step only changes this screen. Your real cube is still where it was. To get your cube back to what you see now, do these moves in order, then carry on.",
       ),
-      el("p", "guide-moves", u.notation),
+      el("p", undefined, `${holdLine(u.real)} (as your cube is now)`),
+      el("p", "guide-moves", format(u.moves, 3)),
     );
     const list = el("ol");
-    for (const line of u.lines) list.append(el("li", undefined, line));
+    for (const line of lines) list.append(el("li", undefined, line));
     box.append(list);
     return box;
   }
@@ -425,7 +424,7 @@ export class GuidePanel {
         const tick = el("span", undefined, "✓ ");
         tick.setAttribute("aria-hidden", "true");
         li.append(tick, el("span", "sr-only", "Done: "));
-      } else if (state === "now") li.append(el("span", "sr-only", "Current step: "));
+      }
       li.append(el("span", "road-title", title));
       list.append(li);
     });
@@ -442,13 +441,21 @@ export class GuidePanel {
     const v = this.view;
     this.drawCompare();
     const toks = v.notation.split(" ");
-    const ROUND = 4; // long sequences are shown in rounds of four so it is easy to keep your place
-    const rounds = Math.ceil(toks.length / ROUND);
+    const sizes = groupSizes(v.moves);
     const groups: HTMLElement[] = [];
+    let g = 0;
+    let used = 0;
     toks.forEach((tok, i) => {
-      const chip = el("span", "mv", tok);
+      if (i - used >= (sizes[g] ?? 4)) {
+        used += sizes[g] ?? 4;
+        g++;
+      }
       const state = i < this.idx ? "done" : i === this.idx ? "next" : "todo";
+      const chip = el("span", "mv");
       chip.dataset["state"] = state;
+      const visible = el("span", undefined, tok);
+      visible.setAttribute("aria-hidden", "true");
+      chip.append(visible);
       const colour = this.words.faceColours[i];
       let label = tok;
       if (colour !== null && colour !== undefined) {
@@ -456,22 +463,24 @@ export class GuidePanel {
         dot.dataset["c"] = String(colour);
         dot.setAttribute("aria-hidden", "true");
         chip.append(dot);
-        label = `${tok} (${colourName(colour)} centre)`;
+        label = `${tok}, ${colourName(colour)} centre`;
       }
-      chip.setAttribute(
-        "aria-label",
-        `${label}, ${state === "next" ? "next move" : state === "done" ? "done" : "to do"}`,
+      chip.append(
+        el(
+          "span",
+          "sr-only",
+          `${label}, ${state === "next" ? "next move" : state === "done" ? "done" : "to do"}`,
+        ),
       );
       if (state === "next") chip.setAttribute("aria-current", "step");
-      const g = Math.floor(i / ROUND);
       let group = groups[g];
       if (!group) {
         group = el("span", "mv-group");
-        if (rounds > 1) {
+        if (sizes.length > 1) {
           group.setAttribute("role", "group");
-          group.setAttribute("aria-label", `Round ${String(g + 1)} of ${String(rounds)}`);
+          group.setAttribute("aria-label", `Part ${String(g + 1)} of ${String(sizes.length)}`);
         }
-        groups.push(group);
+        groups[g] = group;
       }
       group.append(chip);
     });

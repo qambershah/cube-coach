@@ -75,8 +75,8 @@ export const CASE_TIPS: Record<(typeof STEP_CASES)[number], string> = {
     "This edge is in the right place but flipped. The first part pops it out, then it goes in the right way.",
   dot: "Only the yellow centre shows on top (a dot). This takes more than one go; the moves below include all of them.",
   "l-shape":
-    "Two yellow edges form an L. The moves below already include the turn that lines it up, so keep holding the cube as it is: white at the bottom, green facing you.",
-  line: "Two yellow edges form a line. The moves below already include any turn needed, so keep holding the cube as it is: white at the bottom, green facing you.",
+    "Two yellow edges form an L. The moves below already include the turn that lines it up, so keep holding the cube as shown above.",
+  line: "Two yellow edges form a line. The moves below already include any turn needed, so keep holding the cube as shown above.",
   "two-edges-adjacent":
     "Two neighbouring edges already match their centres. The moves below include the turns that line things up, so keep your grip and just follow them.",
   "two-edges-opposite":
@@ -142,8 +142,8 @@ export function viewOf(step: Step | null): StepView {
       intro,
       tip:
         stage === 1
-          ? "First, hold the cube with the white centre on top and green facing you."
-          : "Roll the cube sideways twice (as the 3D view shows) so the white centre ends at the bottom, and keep green facing you. After this, the diagram shows your cube as you now hold it.",
+          ? "First, turn the whole cube as the move below says, so that the white centre ends up on top."
+          : "Turn the whole cube as the move below says. The line under it tells you which centre should end up on top and which facing you. After this, the diagram shows your cube as you now hold it.",
       notation: format(step.moves, 3),
       lines: describeMoves(step.moves),
       atomic: false,

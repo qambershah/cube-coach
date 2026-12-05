@@ -236,7 +236,9 @@ test("the on-screen turn lands every sticker where the core says it goes (direct
     await page.getByRole("button", { name: "Try an example" }).click();
     await expect(page.locator(".guide")).toBeVisible();
     await page.selectOption('select[aria-label="Animation speed"]', "0"); // slow, so we can freeze it
-    const token = (await page.locator('.mv[data-state="next"]').first().textContent()) ?? "";
+    const token =
+      (await page.locator('.mv[data-state="next"] > span[aria-hidden]').first().textContent()) ??
+      "";
     const move = parse(token, 3)[0];
     if (!move) throw new Error(`cannot parse ${token}`);
     // Tiles move around the DOM while a layer turns, so index them by their sticker number.
@@ -388,7 +390,7 @@ test("every kind of turn lands stickers where the core says (many examples, all 
   for (let example = 1; example <= 70 && seen.size < 18; example++) {
     await page.getByRole("button", { name: "Try an example" }).click();
     // walk a few moves of the step, checking each one
-    const moves = await page.locator(".mv").allTextContents();
+    const moves = await page.locator(".mv > span[aria-hidden]:first-child").allTextContents();
     for (const token of moves.slice(0, 3)) {
       const m = parse(token, 3)[0];
       if (!m) throw new Error(`cannot parse ${token}`);

@@ -37,7 +37,7 @@ describe("tips", () => {
     expect(v.lines).toHaveLength(v.moves.length);
     const flip = viewOf(nextStep(scrambled, 3)); // yellow is the bottom centre: flip it up first
     expect(flip.kind).toBe("turn");
-    expect(flip.tip).toMatch(/white centre on top/);
+    expect(flip.tip).toMatch(/white centre ends up on top/);
     expect(STAGE_TITLES).toHaveLength(7);
   });
   it("explains every stage: a goal, a reason and some maths", () => {

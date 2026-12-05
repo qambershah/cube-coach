@@ -8,7 +8,7 @@ import {
   seededRng,
   solved,
 } from "../../src/core/index.js";
-import { centreOf, holdLine, inverseMoves, wordsFor } from "../../src/ui/words.js";
+import { centreOf, groupSizes, holdLine, inverseMoves, wordsFor } from "../../src/ui/words.js";
 
 describe("words", () => {
   it("describes how to hold a solved cube by centre colours", () => {
@@ -55,5 +55,24 @@ describe("words", () => {
     const c = randomState3(seededRng(5));
     const seq = parse("R U R' U' F2 D L' z2", 3);
     expect(equals(applyAll(applyAll(c, seq), inverseMoves(seq)), c)).toBe(true);
+  });
+  it("groups sequences at their trigger boundaries", () => {
+    const sizes = (t: string): number[] => groupSizes(parse(t, 3));
+    expect(sizes("R U R' U'")).toEqual([4]);
+    expect(sizes("U' L U L' U'")).toEqual([4, 1]);
+    expect(sizes("R' D' R D R' D' R D U R' D' R D U2")).toEqual([4, 4, 1, 4, 1]);
+    expect(sizes("U2 F U R U' R' F'")).toEqual([2, 4, 1]);
+    expect(sizes("")).toEqual([]);
+    for (let seed = 0; seed < 40; seed++) {
+      let c = randomState3(seededRng(seed));
+      for (let i = 0; i < 40; i++) {
+        const s = nextStep(c, 0);
+        if (s.kind === "solved" || s.kind === "invalid") break;
+        const g = groupSizes(s.moves);
+        expect(g.reduce((a, b) => a + b, 0)).toBe(s.moves.length);
+        for (const x of g) expect(x).toBeGreaterThan(0);
+        c = applyAll(c, s.moves);
+      }
+    }
   });
 });
