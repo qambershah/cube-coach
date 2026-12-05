@@ -42,6 +42,7 @@ export function mountApp(
     if (n === 3) o.selected = true;
     sizeSelect.append(o);
   }
+  sizeSelect.value = String(store.state.cube.n); // a restored cube may not be 3x3
   sizeLabel.append(sizeSelect);
   header.append(sizeLabel);
   const tabs = el("nav", "modes");
@@ -144,6 +145,11 @@ export function mountApp(
     store.update(clearAll);
   });
   actions.append(camera, cameraNote, example, solvedBtn, clear);
+  const saveNote = el(
+    "p",
+    "hint",
+    "Your cube is kept on this device only, so a refresh won't lose it. Clear removes it.",
+  );
 
   const status = el("section", "status");
   status.setAttribute("aria-label", "Cube status");
@@ -154,7 +160,7 @@ export function mountApp(
   const statusList = el("ul", "status-list");
   status.append(statusText, statusList, announce);
 
-  entry.append(hint, actions, scan.root, palette, net.root);
+  entry.append(hint, actions, saveNote, scan.root, palette, net.root);
   const guide = new GuidePanel(store, cubeView, () => {
     cubeView.render(guide.shown ?? store.state.cube, new Set(), guide.focus);
   });

@@ -969,3 +969,34 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
   await expect(page.getByRole("button", { name: "Previous step" })).toBeDisabled();
   expect(problems).toEqual([]);
 });
+
+test("the entered cube survives a refresh, and Clear forgets it", async ({ page }) => {
+  const problems = await watch(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const before = await page
+    .locator("button.sticker")
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["c"]).join(""));
+  await page.reload();
+  const after = await page
+    .locator("button.sticker")
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["c"]).join(""));
+  expect(after).toBe(before);
+  await expect(page.locator(".guide")).toBeVisible();
+  // A bigger cube keeps its size too.
+  await page.getByLabel("Cube size").selectOption("4");
+  await page.locator("button.sticker:not(.locked):visible").first().click();
+  await page.reload();
+  await expect(page.getByLabel("Cube size")).toHaveValue("4");
+  // Clear removes it for good.
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.reload();
+  expect(await page.evaluate(() => localStorage.getItem("cube-coach:cube:v1"))).toBeNull();
+  // Garbage in storage is ignored, not crashed on.
+  await page.evaluate(() => {
+    localStorage.setItem("cube-coach:cube:v1", "{{{");
+  });
+  await page.reload();
+  await expect(page.getByLabel("Cube size")).toHaveValue("3");
+  expect(problems).toEqual([]);
+});
