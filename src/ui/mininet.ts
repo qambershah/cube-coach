@@ -21,13 +21,10 @@ function svg<K extends keyof SVGElementTagNameMap>(
   return node;
 }
 
-/** The one face a move turns (layers are numbered from 1 at the outside), or null for whole-cube turns and slices (no arrow is drawn for those). */
-export function arrowFor(
-  cube: Cube,
-  m: Move | undefined,
-): { face: number; turns: 1 | 2 | 3 } | null {
+/** The one face a move turns (layers are numbered from 1 at the outside), or null for whole-cube turns and slices. */
+export function arrowFor(m: Move | undefined): { face: number; turns: 1 | 2 | 3 } | null {
   if (!m || m.lo !== 1 || m.hi !== 1) return null;
-  return cube.n >= 1 ? { face: m.face, turns: m.turns } : null;
+  return { face: m.face, turns: m.turns };
 }
 
 /** A curved arrow around a face's centre: clockwise for a quarter turn, anticlockwise for the reverse. */

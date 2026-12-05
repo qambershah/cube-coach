@@ -34,23 +34,23 @@ export const STAGE_GOALS: readonly string[] = [
 /** Plain-English reason each stage works the way it does. */
 export const WHY: readonly string[] = [
   "The six centres never move relative to each other, so they are your map. Each edge has two colours, and together they tell you exactly which side it belongs on. Building the cross first fixes the frame everything else hangs off.",
-  "A corner has three colours, so it has exactly one correct place. The short four-move trigger lifts a corner out and brings it back in, and repeating it cycles that corner through its possible positions and twists until it fits. Whatever you built is put back each time the trigger completes a full cycle.",
+  "A corner has three colours, so it has exactly one correct place. The short four-move trigger lifts a corner out and brings it back in, and repeating it cycles that corner through its possible positions and twists until it fits. After every single trigger the white pieces that were already in place are back where they were, and only the slot you are working on has changed.",
   "The edges that have no yellow belong in the middle layer. Each move sequence pops an edge up out of its slot, lines it up with a centre, and tucks it in. The first half moves it out of the way, the second half inserts it, and the white layer ends up where it started.",
-  "Now the last layer. Yellow edges can only be a dot, an L, a line or a full cross, and the same short sequence takes you from each of those to the next, so you repeat it until the cross appears.",
-  "With the yellow cross made, each edge also has to match its side colour. Turning the top layer shows which ones already do, and one sequence swaps the others around without disturbing the rest.",
+  "Now the last layer. The yellow edges on top can only be a dot, an L, a line or a full cross, and a short sequence takes you from each of those towards the cross, so you repeat it until the cross appears.",
+  "With the yellow cross made, each edge also has to match its side colour. Turning the top layer shows which ones already do, and one sequence swaps the others around without disturbing the lower two layers (the yellow corners may move, and that is fine for now).",
   "Corners are placed before they are twisted: first get each one into the right spot (even if it is turned the wrong way), then fix the twist. The sequence cycles three corners and puts everything else back.",
-  "Last, twist the corners in place. Each pair of moves turns one corner a third of a turn. The lower layers look scrambled in between, but they come back as the last corner is finished, so keep going and don't stop part-way.",
+  "Last, twist the corners in place. Each double trigger (8 moves) turns one corner a third of a turn. The lower layers look scrambled in between, but they come back as the last corner is finished, so keep going and don't stop part-way.",
 ];
 
 /** A little of the mathematics behind each stage (optional reading). */
 export const MATHS: readonly string[] = [
   "A cube has 12 edges, and each can sit in 12 places and be flipped 2 ways. The cross fixes 4 of them in both position and flip. The whole cube has 43,252,003,274,489,856,000 reachable positions, a number that comes from counting how pieces can be arranged and then removing arrangements the moves can never reach.",
-  "Moves are permutations of the stickers, and a face turn has order 4: do it four times and nothing has changed. The four-move trigger has order 6, so repeating it six times in a row returns every piece to where it started. A corner has 3 possible twists, which is why you see it need up to a few repeats.",
-  "The pattern 'move out, insert, move back' is called a conjugate: X then Y then X-inverse. It has the same effect on the pieces as Y alone, but in a place where Y was not possible directly. Most of cubing is applying this trick.",
+  "Moves are permutations of the stickers, and a face turn has order 4: do it four times and nothing has changed. The four-move trigger has order 6, so repeating it six times in a row returns every piece to where it started. A corner has 3 possible twists, which is why this stage can need anywhere from one to five repeats.",
+  "Many cube sequences have the shape X, then Y, then X-inverse (a conjugate): the first part moves a piece out of the way, the middle does the real work, and the last part undoes the first. The result is the same kind of change as Y on its own, but applied to pieces you could not reach directly.",
   "Edge flips always add up to an even number. That is why the last layer only ever shows 0, 2 or 4 yellow edges (dot, L or line, cross) and never exactly 1 or 3.",
-  "Swapping two edges is an odd permutation and cycling three is an even one. Corner and edge permutations must have the same parity, which is why a legal cube can never have just a single edge out of place.",
+  "Swapping two edges is an odd permutation and cycling three is an even one. Corner and edge permutations must have the same parity, which is why a legal cube can never have exactly two edges swapped with everything else solved.",
   "A three-corner cycle is an even permutation, so it can always be done without disturbing the parity of the edges. The positions of the 8 corners can be arranged in 8! = 40,320 ways, but only half of the combined corner and edge arrangements are reachable, because of that parity link.",
-  "Corner twists always add up to a multiple of 3. Twist three corners and the fourth is forced to untwist by itself, so after the last-but-one corner the final one is already correct. This is also why a single twisted corner on a cube means it was taken apart and rebuilt wrongly.",
+  "Corner twists always add up to a multiple of 3, so once the other corners are right the last one has to be right too. This is also why one corner twisted in place can never be fixed by turning the faces: that cube was taken apart or reassembled wrongly.",
 ];
 
 /** One short tip for every situation the solver can report. */

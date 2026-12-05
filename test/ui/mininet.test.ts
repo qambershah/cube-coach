@@ -41,12 +41,27 @@ describe("mini net", () => {
     expect(half.querySelector(".arrow-two")?.textContent).toBe("2");
     expect(flag(half)).toBe("1");
   });
+  it("puts the arrow inside the face that turns, for every face", () => {
+    for (let face = 0; face < 6; face++) {
+      const svg = miniNet(solved(3), "x", { face, turns: 1 });
+      const edge = svg.querySelectorAll("rect.face-edge")[face];
+      const x = Number(edge?.getAttribute("x"));
+      const y = Number(edge?.getAttribute("y"));
+      const w = Number(edge?.getAttribute("width"));
+      const d = svg.querySelector("path.arrow-line")?.getAttribute("d") ?? "";
+      const nums = d.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+      const [x0, y0] = [nums[0] ?? -1, nums[1] ?? -1];
+      expect(x0).toBeGreaterThan(x);
+      expect(x0).toBeLessThan(x + w);
+      expect(y0).toBeGreaterThan(y);
+      expect(y0).toBeLessThan(y + w);
+    }
+  });
   it("only draws arrows for single-face turns", () => {
-    const c = solved(3);
-    expect(arrowFor(c, U)).toEqual({ face: 0, turns: 1 });
-    expect(arrowFor(c, { face: 0, lo: 1, hi: 3, turns: 1 })).toBeNull();
-    expect(arrowFor(c, { face: 0, lo: 2, hi: 2, turns: 1 })).toBeNull();
-    expect(arrowFor(c, { face: 0, lo: 1, hi: 2, turns: 1 })).toBeNull();
-    expect(arrowFor(c, undefined)).toBeNull();
+    expect(arrowFor(U)).toEqual({ face: 0, turns: 1 });
+    expect(arrowFor({ face: 0, lo: 1, hi: 3, turns: 1 })).toBeNull();
+    expect(arrowFor({ face: 0, lo: 2, hi: 2, turns: 1 })).toBeNull();
+    expect(arrowFor({ face: 0, lo: 1, hi: 2, turns: 1 })).toBeNull();
+    expect(arrowFor(undefined)).toBeNull();
   });
 });

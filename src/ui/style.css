@@ -223,6 +223,11 @@ body {
 .swatch[data-c="5"] {
   color: #fff;
 }
+.swatch[data-c="0"],
+.swatch[data-c="3"],
+.swatch[data-c="4"] {
+  color: #111;
+}
 .swatch-count {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -982,4 +987,40 @@ select:focus-visible {
   margin: 0 0 10px;
   color: var(--muted);
   font-size: 0.85rem;
+}
+.mv-dot {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-left: 4px;
+  border-radius: 50%;
+  border: 1px solid var(--fg);
+  vertical-align: baseline;
+}
+.mv-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-right: 10px;
+  margin-right: 4px;
+  border-right: 2px solid var(--line);
+}
+.mv-group:last-child {
+  border-right: 0;
+}
+.guide-hold {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-left: 4px solid var(--accent);
+  background: rgb(36 86 216 / 0.07);
+  font-weight: 600;
+}
+.guide-undo {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 4px solid var(--bad);
+  background: rgb(225 29 72 / 0.08);
+}
+.guide-undo[hidden] {
+  display: none;
 }

@@ -119,6 +119,48 @@ describe("guide panel", () => {
     panel.sync(store.state.cube, true);
     expect(btn(panel.root, /Previous step/).disabled).toBe(true);
   });
+  it("says how to hold the cube, names faces by centre colour, and groups long sequences into rounds", () => {
+    const { panel } = setup(exampleState(initialState(3), 4).cube);
+    expect(panel.root.querySelector(".guide-hold")?.textContent).toMatch(
+      /^Hold your cube with the \w+ centre on top and the \w+ centre facing you\.$/,
+    );
+    const lines = [...panel.root.querySelectorAll(".guide-details li")].map((x) => x.textContent);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) expect(l).toMatch(/-centre layer|whole cube/);
+    const chips = panel.root.querySelectorAll(".mv");
+    const groups = panel.root.querySelectorAll(".mv-group");
+    expect(groups).toHaveLength(Math.ceil(chips.length / 4));
+    for (const g of groups) expect(g.querySelectorAll(".mv").length).toBeLessThanOrEqual(4);
+    const first = chips[0];
+    expect(first?.getAttribute("aria-label")).toMatch(/\((\w+) centre\)|, /);
+  });
+  it("after Previous step, says how to undo the step on the real cube, until you move on", async () => {
+    const { store, panel } = setup(exampleState(initialState(3), 4).cube);
+    btn(panel.root, /next step/).click();
+    panel.sync(store.state.cube, true);
+    expect(panel.root.querySelector(".guide-undo")?.hasAttribute("hidden")).toBe(true);
+    btn(panel.root, /Previous step/).click();
+    panel.sync(store.state.cube, true);
+    const note = panel.root.querySelector(".guide-undo");
+    expect(note?.hasAttribute("hidden")).toBe(false);
+    expect(note?.textContent).toMatch(/only changes this screen/);
+    expect(note?.querySelectorAll("li").length).toBeGreaterThan(0);
+    btn(panel.root, /Next move/).click();
+    await flush();
+    panel.sync(store.state.cube, true);
+    expect(panel.root.querySelector(".guide-undo")?.hasAttribute("hidden")).toBe(true);
+  });
+  it("offers Previous step on the Solved screen too", () => {
+    const { store, panel } = setup(exampleState(initialState(3), 1).cube);
+    for (let i = 0; i < 60 && !/Solved/.test(panel.root.textContent); i++) {
+      btn(panel.root, /next step/).click();
+      panel.sync(store.state.cube, true);
+    }
+    expect(panel.root.textContent).toMatch(/Solved!/);
+    btn(panel.root, /Previous step/).click();
+    panel.sync(store.state.cube, true);
+    expect(panel.root.textContent).not.toMatch(/Solved!/);
+  });
   it("'next step' moves the entered cube on, and following every step solves the cube", async () => {
     const store = new Store({ ...initialState(3), cube: exampleState(initialState(3), 9).cube });
     const panel = new GuidePanel(store, stubPlayer(), () => undefined);
