@@ -1,7 +1,18 @@
-import { apply, applyAll, nextStep, type Cube, type Move, type Step } from "../core/index.js";
+import {
+  apply,
+  applyAll,
+  format,
+  nextStep,
+  type Cube,
+  type Move,
+  type Step,
+} from "../core/index.js";
 import { el } from "./dom.js";
 import type { Store } from "./store.js";
-import { STAGE_TITLES, viewOf, type StepView } from "./tips.js";
+import { arrowFor, miniNet } from "./mininet.js";
+import { colourName } from "./palette.js";
+import { groupSizes, holdLine, inverseMoves, wordsFor } from "./words.js";
+import { STAGE_GOALS, STAGE_TITLES, viewOf, type StepView } from "./tips.js";
 
 /** What the panel needs from the 3D view. */
 export interface Player {
@@ -30,6 +41,25 @@ export class GuidePanel {
   private token = 0;
   private speed = 1;
   private playing = false;
+  /** Cubes at the start of earlier steps, so "Previous step" can return to them. */
+  private past: { cube: Cube; moves: readonly Move[] }[] = [];
+  /** The cube we set ourselves (after a step or a return), so sync() keeps the history for it. */
+  private expect: Cube | null = null;
+  /** Plain-English lines for each move of this step (faces named by centre colour), and the colour dots. */
+  private words: { lines: string[]; faceColours: (number | null)[] } = {
+    lines: [],
+    faceColours: [],
+  };
+  /** The cube after the whole step (never changes while the step is shown). */
+  private after: Cube | null = null;
+  /** After "Previous step": how to undo the step on the real cube. */
+  private undoEl: HTMLElement | null = null;
+
+  /** True while "Previous step" instructions are showing: the screen no longer matches the real cube. */
+  get undoPending(): boolean {
+    return this.undo !== null;
+  }
+  private undo: { real: Cube; moves: Move[] } | null = null;
 
   constructor(
     private readonly store: Store,
@@ -38,6 +68,7 @@ export class GuidePanel {
   ) {
     this.root.setAttribute("aria-label", "Step-by-step guidance");
     this.root.hidden = true;
+    this.live.setAttribute("role", "status");
   }
 
   /** Re-apply visibility after the page switched modes (hidden only when there is nothing to show). */
@@ -58,6 +89,12 @@ export class GuidePanel {
   /** Call whenever the entered cube may have changed. `usable` = a complete, valid 3x3. */
   sync(cube: Cube, usable: boolean): void {
     if (cube === this.cube) return;
+    // `expect` is the very object we handed to the store; the store keeps it as is, so identity means "our own change".
+    if (cube !== this.expect) {
+      this.past = []; // the user changed the cube themselves: the history no longer applies
+      this.undo = null;
+    }
+    this.expect = null;
     this.cube = cube;
     this.token++; // stop any playback that belonged to the previous cube
     this.busy = false;
@@ -71,6 +108,8 @@ export class GuidePanel {
       this.display = cube;
     }
     this.view = viewOf(this.step);
+    this.words = usable ? wordsFor(cube, this.view.moves) : { lines: [], faceColours: [] };
+    this.after = usable && this.view.moves.length > 0 ? applyAll(cube, this.view.moves) : null;
     this.build();
   }
 
@@ -168,15 +207,47 @@ export class GuidePanel {
   private done(): void {
     const { cube } = this;
     if (!cube || this.busy || this.view.moves.length === 0) return;
-    this.store.update((s) => ({ ...s, cube: applyAll(cube, this.view.moves) }));
+    const next = this.after ?? applyAll(cube, this.view.moves);
+    this.undo = null; // moving on: the undo instructions are no longer needed
+    this.past.push({ cube, moves: this.view.moves });
+    this.expect = next;
+    this.store.update((s) => ({ ...s, cube: next }));
+  }
+
+  private previousStep(): void {
+    if (this.busy) return;
+    const prev = this.past.pop();
+    if (!prev) return;
+    // Only this screen goes back; the real cube is still where it was, so keep adding to how to undo that
+    // (pressing Previous step twice means undoing both steps, the later one first). If some moves of the
+    // current step were already played, those come first.
+    const first = !this.undo;
+    const real = this.undo?.real ?? this.display ?? this.cube;
+    if (real) {
+      const played = first ? inverseMoves(this.view.moves.slice(0, this.idx)) : [];
+      this.undo = {
+        real,
+        moves: [...(this.undo?.moves ?? []), ...played, ...inverseMoves(prev.moves)],
+      };
+    }
+    this.expect = prev.cube;
+    this.store.update((s) => ({ ...s, cube: prev.cube }));
+    if (this.undo)
+      this.announce(
+        "Previous step. Your real cube is unchanged: the undo instructions are shown below.",
+      );
   }
 
   // ---- DOM ----
 
   private buttons: Record<string, HTMLButtonElement> = {};
   private movesEl = el("p", "guide-moves");
+  private hintEl: HTMLElement | null = null;
+  private compareEl = el("div", "guide-compare");
+  private nextEl = el("p", "guide-next");
 
-  private live = el("p", "sr-only");
+  /** One live region for the life of the panel, so announcements made right after a rebuild are heard. */
+  private readonly live = el("p", "sr-only");
 
   private announce(text: string): void {
     this.live.textContent = text;
@@ -186,28 +257,36 @@ export class GuidePanel {
     const v = this.view;
     const hadFocus = this.root.contains(document.activeElement);
     this.root.hidden = v.kind === "none";
-    this.root.replaceChildren();
+    for (const child of [...this.root.children]) if (child !== this.live) child.remove();
     this.buttons = {};
     if (v.kind === "none") return;
 
-    this.live = el("p", "sr-only");
-    this.live.setAttribute("role", "status");
     const heading = el("h2", "guide-title", v.title);
     heading.tabIndex = -1; // so focus can land here after the panel is rebuilt for a new step
-    this.root.append(heading, this.live);
+    if (!this.live.parentElement) this.root.append(this.live);
+    this.root.append(heading);
     if (hadFocus) heading.focus();
     if (v.kind !== "solved") {
-      const bar = el("div", "guide-progress");
-      bar.setAttribute("aria-hidden", "true");
-      STAGE_TITLES.forEach((_, i) => {
-        const seg = el("span", "seg");
-        seg.dataset["state"] = i + 1 < v.stage ? "done" : i + 1 === v.stage ? "now" : "todo";
-        bar.append(seg);
-      });
-      this.root.append(bar, el("p", "guide-intro", v.intro));
+      this.root.append(
+        this.roadmap(v.stage),
+        el("p", "guide-goal", `Goal: ${STAGE_GOALS[v.stage - 1] ?? ""}`),
+        el("p", "guide-intro", v.intro),
+      );
     }
     this.root.append(el("p", "guide-tip", v.tip));
-    if (v.kind === "solved") return;
+    this.root.append(this.undoNote());
+    if (v.kind === "solved") {
+      if (this.past.length > 0) {
+        const prev = el("button", "action", "Previous step");
+        prev.type = "button";
+        prev.addEventListener("click", () => {
+          this.previousStep();
+        });
+        this.root.append(prev);
+      }
+      return;
+    }
+    if (this.cube) this.root.append(el("p", "guide-hold", holdLine(this.cube)));
 
     if (v.atomic)
       this.root.append(
@@ -217,15 +296,19 @@ export class GuidePanel {
           "Do all of these moves in one go. Don't re-check the cube partway.",
         ),
       );
+    this.compareEl = el("div", "guide-compare");
+    this.nextEl = el("p", "guide-next");
     this.movesEl = el("p", "guide-moves");
-    this.root.append(this.movesEl);
+    this.root.append(this.compareEl, this.nextEl, this.movesEl);
 
     const details = el("details", "guide-details");
     details.append(el("summary", undefined, "Words instead of letters"));
     const list = el("ol");
-    for (const line of v.lines) list.append(el("li", undefined, line));
+    for (const line of this.words.lines) list.append(el("li", undefined, line));
     details.append(list);
     this.root.append(details);
+    if (v.why) this.root.append(this.note("Why this works", v.why));
+    if (v.maths) this.root.append(this.note("A bit of maths", v.maths));
 
     const row = el("div", "guide-controls");
     const mk = (key: string, label: string, onClick: () => void): HTMLButtonElement => {
@@ -236,6 +319,9 @@ export class GuidePanel {
       row.append(b);
       return b;
     };
+    mk("prev", "Previous step", () => {
+      this.previousStep();
+    });
     mk("restart", "Restart", () => {
       this.restart();
     });
@@ -261,6 +347,12 @@ export class GuidePanel {
     });
     row.append(speed);
     this.root.append(row);
+    this.hintEl = el(
+      "p",
+      "guide-hint",
+      "Back and Restart undo the moves you've played in this step, so they unlock after the first move. Previous step returns to the step before.",
+    );
+    this.root.append(this.hintEl);
 
     const done = el("button", "action primary", "I've done these moves: next step");
     done.type = "button";
@@ -272,21 +364,140 @@ export class GuidePanel {
     this.refresh();
   }
 
+  /** "Now" with an arrow on the face about to turn, beside "after this step". */
+  private drawCompare(): void {
+    const { cube, display, view, after } = this;
+    if (!cube || !display || !after || view.moves.length === 0) {
+      this.compareEl.replaceChildren();
+      this.nextEl.textContent = "";
+      return;
+    }
+    const move = view.moves[this.idx];
+    const arrow = arrowFor(move);
+    const fig = (cap: string, pic: SVGSVGElement): HTMLElement => {
+      const f = el("figure", "compare-fig");
+      f.append(pic, el("figcaption", undefined, cap));
+      return f;
+    };
+    this.compareEl.replaceChildren(
+      fig(
+        "Now",
+        miniNet(
+          display,
+          arrow ? "Your cube now, with an arrow on the face to turn next" : "Your cube now",
+          arrow,
+        ),
+      ),
+      this.arrowSpan(),
+      fig("After this step", miniNet(after, "Your cube after finishing this step", null)),
+    );
+    const line = this.words.lines[this.idx];
+    this.nextEl.textContent = line
+      ? `Next move: ${line}`
+      : "All moves done. Press the next step button when your cube matches.";
+  }
+
+  private undoNote(): HTMLElement {
+    const box = el("div", "guide-undo");
+    this.undoEl = box;
+    const u = this.undo;
+    box.hidden = !u;
+    if (!u) return box;
+    const lines = wordsFor(u.real, u.moves).lines;
+    box.append(
+      el(
+        "p",
+        undefined,
+        "Previous step only changes this screen. Your real cube is still where it was. To get your cube back to what you see now, do these moves in order, then carry on.",
+      ),
+      el("p", undefined, `${holdLine(u.real)} (as your cube is now)`),
+      el("p", "guide-moves", format(u.moves, 3)),
+    );
+    const list = el("ol");
+    for (const line of lines) list.append(el("li", undefined, line));
+    box.append(list);
+    return box;
+  }
+
+  private arrowSpan(): HTMLElement {
+    const a = el("span", "compare-arrow", "→");
+    a.setAttribute("aria-hidden", "true");
+    return a;
+  }
+
+  private roadmap(stage: number): HTMLElement {
+    const list = el("ol", "roadmap");
+    list.setAttribute("aria-label", "Roadmap: the seven steps");
+    STAGE_TITLES.forEach((title, i) => {
+      const li = el("li");
+      const state = i + 1 < stage ? "done" : i + 1 === stage ? "now" : "todo";
+      li.dataset["state"] = state;
+      if (state === "now") li.setAttribute("aria-current", "step");
+      if (state === "done") {
+        const tick = el("span", undefined, "✓ ");
+        tick.setAttribute("aria-hidden", "true");
+        li.append(tick, el("span", "sr-only", "Done: "));
+      }
+      li.append(el("span", "road-title", title));
+      list.append(li);
+    });
+    return list;
+  }
+
+  private note(summary: string, text: string): HTMLElement {
+    const d = el("details", "guide-note");
+    d.append(el("summary", undefined, summary), el("p", undefined, text));
+    return d;
+  }
+
   private refresh(): void {
     const v = this.view;
-    this.movesEl.replaceChildren(
-      ...v.notation.split(" ").map((tok, i) => {
-        const s = el("span", "mv", tok);
-        const state = i < this.idx ? "done" : i === this.idx ? "next" : "todo";
-        s.dataset["state"] = state;
-        s.setAttribute(
-          "aria-label",
-          `${tok}, ${state === "next" ? "next move" : state === "done" ? "done" : "to do"}`,
-        );
-        if (state === "next") s.setAttribute("aria-current", "step");
-        return s;
-      }),
-    );
+    this.drawCompare();
+    const toks = v.notation.split(" ");
+    const sizes = groupSizes(v.moves);
+    const groups: HTMLElement[] = [];
+    let g = 0;
+    let used = 0;
+    toks.forEach((tok, i) => {
+      if (i - used >= (sizes[g] ?? 4)) {
+        used += sizes[g] ?? 4;
+        g++;
+      }
+      const state = i < this.idx ? "done" : i === this.idx ? "next" : "todo";
+      const chip = el("span", "mv");
+      chip.dataset["state"] = state;
+      const visible = el("span", undefined, tok);
+      visible.setAttribute("aria-hidden", "true");
+      chip.append(visible);
+      const colour = this.words.faceColours[i];
+      let label = tok;
+      if (colour !== null && colour !== undefined) {
+        const dot = el("span", "mv-dot");
+        dot.dataset["c"] = String(colour);
+        dot.setAttribute("aria-hidden", "true");
+        chip.append(dot);
+        label = `${tok}, ${colourName(colour)} centre`;
+      }
+      chip.append(
+        el(
+          "span",
+          "sr-only",
+          `${label}, ${state === "next" ? "next move" : state === "done" ? "done" : "to do"}`,
+        ),
+      );
+      if (state === "next") chip.setAttribute("aria-current", "step");
+      let group = groups[g];
+      if (!group) {
+        group = el("span", "mv-group");
+        if (sizes.length > 1) {
+          group.setAttribute("role", "group");
+          group.setAttribute("aria-label", `Part ${String(g + 1)} of ${String(sizes.length)}`);
+        }
+        groups[g] = group;
+      }
+      group.append(chip);
+    });
+    this.movesEl.replaceChildren(...groups);
     this.refreshButtons();
   }
 
@@ -296,8 +507,17 @@ export class GuidePanel {
       const b = this.buttons[k];
       if (b) b.disabled = disabled;
     };
+    set("prev", this.busy || this.past.length === 0);
     set("restart", this.busy || this.idx === 0);
     set("back", this.busy || this.idx === 0);
+    const hint = this.idx === 0 ? "Play a move first: this undoes moves in this step." : "";
+    for (const k of ["restart", "back"]) {
+      const b = this.buttons[k];
+      if (!b) continue;
+      if (hint) b.title = hint;
+      else b.removeAttribute("title");
+    }
+    if (this.hintEl) this.hintEl.hidden = this.idx > 0 || this.busy;
     set("next", this.busy || this.idx >= total);
     set("play", !this.playing && (this.busy || this.idx >= total));
     const play = this.buttons["play"];

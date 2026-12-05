@@ -7,7 +7,7 @@ import {
   seededRng,
   solved,
 } from "../../src/core/index.js";
-import { CASE_TIPS, STAGE_TITLES, viewOf } from "../../src/ui/tips.js";
+import { CASE_TIPS, MATHS, STAGE_GOALS, STAGE_TITLES, WHY, viewOf } from "../../src/ui/tips.js";
 
 describe("tips", () => {
   it("has a tip for every case the solver can report, and nothing else", () => {
@@ -37,7 +37,16 @@ describe("tips", () => {
     expect(v.lines).toHaveLength(v.moves.length);
     const flip = viewOf(nextStep(scrambled, 3)); // yellow is the bottom centre: flip it up first
     expect(flip.kind).toBe("turn");
-    expect(flip.tip).toMatch(/white centre on top/);
+    expect(flip.tip).toMatch(/white centre ends up on top/);
     expect(STAGE_TITLES).toHaveLength(7);
+  });
+  it("explains every stage: a goal, a reason and some maths", () => {
+    for (const list of [STAGE_GOALS, WHY, MATHS]) {
+      expect(list).toHaveLength(7);
+      for (const t of list) expect(t.length).toBeGreaterThan(20);
+    }
+    const v = viewOf(nextStep(randomState3(seededRng(3)), 0));
+    expect(v.why).toBe(WHY[0]);
+    expect(v.maths).toBe(MATHS[0]);
   });
 });

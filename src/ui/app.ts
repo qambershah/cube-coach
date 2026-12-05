@@ -14,7 +14,7 @@ import {
   select,
   solvedState,
 } from "./store.js";
-import { colourCounts } from "../core/index.js";
+import { colourCounts, type Cube } from "../core/index.js";
 import { GuidePanel } from "./guidepanel.js";
 import { ChallengePanel, type ChallengeOptions } from "./challengepanel.js";
 import { TimerPanel, type TimerOptions } from "./timerpanel.js";
@@ -29,6 +29,7 @@ export function mountApp(
   cameraSource: MediaSource = browserCamera,
   timerOptions: TimerOptions = {},
   challengeOptions: ChallengeOptions = {},
+  persist: ((cube: Cube) => void) | null = null,
 ): Store {
   const header = el("header", "top");
   header.append(el("h1", "title", "Cube Coach"));
@@ -42,6 +43,7 @@ export function mountApp(
     if (n === 3) o.selected = true;
     sizeSelect.append(o);
   }
+  sizeSelect.value = String(store.state.cube.n); // a restored cube may not be 3x3
   sizeLabel.append(sizeSelect);
   header.append(sizeLabel);
   const tabs = el("nav", "modes");
@@ -144,6 +146,11 @@ export function mountApp(
     store.update(clearAll);
   });
   actions.append(camera, cameraNote, example, solvedBtn, clear);
+  const saveNote = el(
+    "p",
+    "hint",
+    "Your cube is kept on this device only, so a refresh won't lose it. Clear removes it.",
+  );
 
   const status = el("section", "status");
   status.setAttribute("aria-label", "Cube status");
@@ -154,7 +161,7 @@ export function mountApp(
   const statusList = el("ul", "status-list");
   status.append(statusText, statusList, announce);
 
-  entry.append(hint, actions, scan.root, palette, net.root);
+  entry.append(hint, actions, saveNote, scan.root, palette, net.root);
   const guide = new GuidePanel(store, cubeView, () => {
     cubeView.render(guide.shown ?? store.state.cube, new Set(), guide.focus);
   });
@@ -235,5 +242,15 @@ export function mountApp(
   };
   store.subscribe(render);
   render();
+  if (persist) {
+    let saved = store.state.cube;
+    store.subscribe((s) => {
+      // After "Previous step" the screen shows an earlier state while the real cube is still where it was:
+      // keep the last saved cube (the closest to the real one) until the user moves on or edits.
+      if (s.cube === saved || guide.undoPending) return;
+      saved = s.cube;
+      persist(s.cube);
+    });
+  }
   return store;
 }

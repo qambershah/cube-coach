@@ -236,7 +236,9 @@ test("the on-screen turn lands every sticker where the core says it goes (direct
     await page.getByRole("button", { name: "Try an example" }).click();
     await expect(page.locator(".guide")).toBeVisible();
     await page.selectOption('select[aria-label="Animation speed"]', "0"); // slow, so we can freeze it
-    const token = (await page.locator('.mv[data-state="next"]').first().textContent()) ?? "";
+    const token =
+      (await page.locator('.mv[data-state="next"] > span[aria-hidden]').first().textContent()) ??
+      "";
     const move = parse(token, 3)[0];
     if (!move) throw new Error(`cannot parse ${token}`);
     // Tiles move around the DOM while a layer turns, so index them by their sticker number.
@@ -388,7 +390,7 @@ test("every kind of turn lands stickers where the core says (many examples, all 
   for (let example = 1; example <= 70 && seen.size < 18; example++) {
     await page.getByRole("button", { name: "Try an example" }).click();
     // walk a few moves of the step, checking each one
-    const moves = await page.locator(".mv").allTextContents();
+    const moves = await page.locator(".mv > span[aria-hidden]:first-child").allTextContents();
     for (const token of moves.slice(0, 3)) {
       const m = parse(token, 3)[0];
       if (!m) throw new Error(`cannot parse ${token}`);
@@ -918,4 +920,120 @@ test("challenge: no accessibility violations (light and dark) and no sideways sc
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     ),
   ).toBeLessThanOrEqual(0);
+});
+
+test("coach: before/after pictures with an arrow, roadmap, notes, and Previous step", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const guide = page.locator(".guide");
+  await expect(guide.locator(".compare-fig")).toHaveCount(2);
+  await expect(guide.locator(".roadmap li")).toHaveCount(7);
+  await expect(guide.locator(".roadmap [aria-current='step']")).toHaveCount(1);
+  // The arrow is drawn on the "now" picture only, and is really visible (has size on screen).
+  const arrow = guide.locator(".compare-fig").first().locator(".arrow-line");
+  await expect(arrow).toBeVisible();
+  const box = await arrow.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThan(4);
+  await expect(guide.locator(".compare-fig").nth(1).locator(".arrow")).toHaveCount(0);
+  await guide.screenshot({ path: "test-results/coach-guide.png" });
+  // Disabled buttons say why.
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveAttribute(
+    "title",
+    /Play a move first/,
+  );
+  await expect(page.getByRole("button", { name: "Previous step" })).toBeDisabled();
+  // Notes open and close, and stay readable in both colour schemes.
+  await guide.getByText("A bit of maths").click();
+  await guide.getByText("Why this works").click();
+  await guide.getByText("Words instead of letters").click();
+  await expect(guide.locator(".guide-note[open] p")).toHaveCount(2);
+  await expect(guide.locator(".guide-hold")).toContainText("centre on top");
+  await expect(guide.locator(".guide-details li").first()).toContainText("centre layer");
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  }
+  // Finish a step, then go back to the one before.
+  const titleBefore = await page.locator(".guide-title").textContent();
+  await page.getByRole("button", { name: "Play all" }).click();
+  await expect(page.getByRole("button", { name: "Next move" })).toBeDisabled({ timeout: 20_000 });
+  await page.getByRole("button", { name: /next step/ }).click();
+  await expect(page.getByRole("button", { name: "Previous step" })).toBeEnabled();
+  await page.getByRole("button", { name: "Previous step" }).click();
+  await expect(page.locator(".guide-title")).toHaveText(titleBefore ?? "");
+  await expect(page.getByRole("button", { name: "Previous step" })).toBeDisabled();
+  expect(problems).toEqual([]);
+});
+
+test("the entered cube survives a refresh, and Clear forgets it", async ({ page }) => {
+  const problems = await watch(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const before = await page
+    .locator("button.sticker")
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["c"]).join(""));
+  await page.reload();
+  const after = await page
+    .locator("button.sticker")
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["c"]).join(""));
+  expect(after).toBe(before);
+  await expect(page.locator(".guide")).toBeVisible();
+  // A bigger cube keeps its size too.
+  await page.getByLabel("Cube size").selectOption("4");
+  await page.locator("button.sticker:not(.locked):visible").first().click();
+  await page.reload();
+  await expect(page.getByLabel("Cube size")).toHaveValue("4");
+  // Clear removes it for good.
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.reload();
+  expect(await page.evaluate(() => localStorage.getItem("cube-coach:cube:v1"))).toBeNull();
+  // Garbage in storage is ignored, not crashed on.
+  await page.evaluate(() => {
+    localStorage.setItem("cube-coach:cube:v1", "{{{");
+  });
+  await page.reload();
+  await expect(page.getByLabel("Cube size")).toHaveValue("3");
+  expect(problems).toEqual([]);
+});
+
+test("a refresh in the middle of a guided solve keeps your cube, even after the whole-cube turn", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const stickers = (): Promise<string> =>
+    page
+      .locator("button.sticker")
+      .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["c"]).join(""));
+  // Go on until the white-to-bottom turn has been done (the guide is past step 1).
+  for (let i = 0; i < 40; i++) {
+    const title = (await page.locator(".guide-title").textContent()) ?? "";
+    if (/Step [3-7]/.test(title)) break;
+    await page.getByRole("button", { name: "Play all" }).click();
+    await expect(page.getByRole("button", { name: "Next move" })).toBeDisabled({ timeout: 20_000 });
+    await page.getByRole("button", { name: /next step/ }).click();
+  }
+  await expect(page.locator(".guide-title")).toContainText(/Step [3-7]/);
+  const before = await stickers();
+  await page.reload();
+  expect(await stickers()).toBe(before);
+  await expect(page.locator(".guide")).toBeVisible();
+  // After Previous step the real cube is unchanged, so that is the one that is kept.
+  await page.getByRole("button", { name: "Play all" }).click();
+  await expect(page.getByRole("button", { name: "Next move" })).toBeDisabled({ timeout: 20_000 });
+  await page.getByRole("button", { name: /next step/ }).click();
+  const real = await stickers();
+  await page.getByRole("button", { name: "Previous step" }).click();
+  await expect(page.locator(".guide-undo")).toBeVisible();
+  expect(await stickers()).not.toBe(real);
+  await page.reload();
+  expect(await stickers()).toBe(real);
+  expect(problems).toEqual([]);
 });
