@@ -856,3 +856,130 @@ select:focus-visible {
 .challenge-result {
   margin-top: 8px;
 }
+
+/* ---- roadmap, before/after, notes ---- */
+.roadmap {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.roadmap li {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.roadmap li[data-state="done"] {
+  border-color: var(--ok);
+}
+.roadmap li[data-state="now"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--card);
+  font-weight: 600;
+}
+.guide-goal {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.guide-compare {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.compare-fig {
+  margin: 0;
+  flex: 1 1 0;
+  max-width: 240px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.compare-arrow {
+  font-size: 1.4rem;
+  color: var(--muted);
+}
+.mini {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.mini .st {
+  stroke: var(--line);
+  stroke-width: 0.3;
+}
+.mini .face-edge {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 0.6;
+}
+.mini .c0 {
+  fill: var(--c0);
+}
+.mini .c1 {
+  fill: var(--c1);
+}
+.mini .c2 {
+  fill: var(--c2);
+}
+.mini .c3 {
+  fill: var(--c3);
+}
+.mini .c4 {
+  fill: var(--c4);
+}
+.mini .c5 {
+  fill: var(--c5);
+}
+.mini .c255 {
+  fill: var(--c255);
+}
+.arrow-halo {
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.arrow path.arrow-halo {
+  fill: none;
+}
+.arrow-line {
+  fill: none;
+  stroke: #111;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.arrow-head {
+  fill: #111;
+}
+.arrow-two {
+  font-size: 7px;
+  font-weight: 700;
+  fill: #111;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 1.6px;
+}
+.guide-next {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.guide-note {
+  margin-bottom: 10px;
+  color: var(--muted);
+}
+.guide-note p {
+  margin: 6px 0 0;
+}
+.guide-hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

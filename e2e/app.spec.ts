@@ -919,3 +919,42 @@ test("challenge: no accessibility violations (light and dark) and no sideways sc
     ),
   ).toBeLessThanOrEqual(0);
 });
+
+test("coach: before/after pictures with an arrow, roadmap, notes, and Previous step", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const guide = page.locator(".guide");
+  await expect(guide.locator(".compare-fig")).toHaveCount(2);
+  await expect(guide.locator(".roadmap li")).toHaveCount(7);
+  await expect(guide.locator(".roadmap [aria-current='step']")).toHaveCount(1);
+  // The arrow is drawn on the "now" picture only, and is really visible (has size on screen).
+  const arrow = guide.locator(".compare-fig").first().locator(".arrow-line");
+  await expect(arrow).toBeVisible();
+  const box = await arrow.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThan(4);
+  await expect(guide.locator(".compare-fig").nth(1).locator(".arrow")).toHaveCount(0);
+  await guide.screenshot({ path: "test-results/coach-guide.png" });
+  // Disabled buttons say why.
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveAttribute(
+    "title",
+    /Play a move first/,
+  );
+  await expect(page.getByRole("button", { name: "Previous step" })).toBeDisabled();
+  // Notes open and close.
+  await guide.getByText("A bit of maths").click();
+  await expect(guide.locator(".guide-note[open] p")).toBeVisible();
+  // Finish a step, then go back to the one before.
+  const titleBefore = await page.locator(".guide-title").textContent();
+  await page.getByRole("button", { name: "Play all" }).click();
+  await expect(page.getByRole("button", { name: "Next move" })).toBeDisabled({ timeout: 20_000 });
+  await page.getByRole("button", { name: /next step/ }).click();
+  await expect(page.getByRole("button", { name: "Previous step" })).toBeEnabled();
+  await page.getByRole("button", { name: "Previous step" }).click();
+  await expect(page.locator(".guide-title")).toHaveText(titleBefore ?? "");
+  await expect(page.getByRole("button", { name: "Previous step" })).toBeDisabled();
+  expect(problems).toEqual([]);
+});

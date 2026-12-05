@@ -20,6 +20,39 @@ const INTRO: readonly string[] = [
   "Twist each yellow corner in place. The lower layers will look wrong until the very last corner, so keep going.",
 ];
 
+/** One-line goal per stage, for the roadmap. */
+export const STAGE_GOALS: readonly string[] = [
+  "Four white edges, each matching its side centre.",
+  "The white layer complete.",
+  "Edges with no yellow tucked into the middle layer.",
+  "A yellow plus sign on top.",
+  "Yellow-cross edges matching their sides.",
+  "Yellow corners in the right places.",
+  "Yellow corners twisted the right way.",
+];
+
+/** Plain-English reason each stage works the way it does. */
+export const WHY: readonly string[] = [
+  "The six centres never move relative to each other, so they are your map. Each edge has two colours, and together they tell you exactly which side it belongs on. Building the cross first fixes the frame everything else hangs off.",
+  "A corner has three colours, so it has exactly one correct place. The short four-move trigger lifts a corner out and brings it back in, and repeating it cycles that corner through its possible positions and twists until it fits. Whatever you built is put back each time the trigger completes a full cycle.",
+  "The edges that have no yellow belong in the middle layer. Each move sequence pops an edge up out of its slot, lines it up with a centre, and tucks it in. The first half moves it out of the way, the second half inserts it, and the white layer ends up where it started.",
+  "Now the last layer. Yellow edges can only be a dot, an L, a line or a full cross, and the same short sequence takes you from each of those to the next, so you repeat it until the cross appears.",
+  "With the yellow cross made, each edge also has to match its side colour. Turning the top layer shows which ones already do, and one sequence swaps the others around without disturbing the rest.",
+  "Corners are placed before they are twisted: first get each one into the right spot (even if it is turned the wrong way), then fix the twist. The sequence cycles three corners and puts everything else back.",
+  "Last, twist the corners in place. Each pair of moves turns one corner a third of a turn. The lower layers look scrambled in between, but they come back as the last corner is finished, so keep going and don't stop part-way.",
+];
+
+/** A little of the mathematics behind each stage (optional reading). */
+export const MATHS: readonly string[] = [
+  "A cube has 12 edges, and each can sit in 12 places and be flipped 2 ways. The cross fixes 4 of them in both position and flip. The whole cube has 43,252,003,274,489,856,000 reachable positions, a number that comes from counting how pieces can be arranged and then removing arrangements the moves can never reach.",
+  "Moves are permutations of the stickers, and a face turn has order 4: do it four times and nothing has changed. The four-move trigger has order 6, so repeating it six times in a row returns every piece to where it started. A corner has 3 possible twists, which is why you see it need up to a few repeats.",
+  "The pattern 'move out, insert, move back' is called a conjugate: X then Y then X-inverse. It has the same effect on the pieces as Y alone, but in a place where Y was not possible directly. Most of cubing is applying this trick.",
+  "Edge flips always add up to an even number. That is why the last layer only ever shows 0, 2 or 4 yellow edges (dot, L or line, cross) and never exactly 1 or 3.",
+  "Swapping two edges is an odd permutation and cycling three is an even one. Corner and edge permutations must have the same parity, which is why a legal cube can never have just a single edge out of place.",
+  "A three-corner cycle is an even permutation, so it can always be done without disturbing the parity of the edges. The positions of the 8 corners can be arranged in 8! = 40,320 ways, but only half of the combined corner and edge arrangements are reachable, because of that parity link.",
+  "Corner twists always add up to a multiple of 3. Twist three corners and the fourth is forced to untwist by itself, so after the last-but-one corner the final one is already correct. This is also why a single twisted corner on a cube means it was taken apart and rebuilt wrongly.",
+];
+
 /** One short tip for every situation the solver can report. */
 export const CASE_TIPS: Record<(typeof STEP_CASES)[number], string> = {
   "edge-in-cross-layer":
@@ -68,6 +101,8 @@ export interface StepView {
   readonly atomic: boolean;
   readonly moves: readonly Move[];
   readonly highlights: readonly number[];
+  readonly why: string;
+  readonly maths: string;
 }
 
 const NONE: StepView = {
@@ -81,6 +116,8 @@ const NONE: StepView = {
   atomic: false,
   moves: [],
   highlights: [],
+  why: "",
+  maths: "",
 };
 
 /** Everything the panel needs to show a step, generated from the core's Step. */
@@ -112,6 +149,8 @@ export function viewOf(step: Step | null): StepView {
       atomic: false,
       moves: step.moves,
       highlights: [],
+      why: WHY[stage - 1] ?? "",
+      maths: MATHS[stage - 1] ?? "",
     };
   }
   return {
@@ -125,5 +164,7 @@ export function viewOf(step: Step | null): StepView {
     atomic: step.atomic,
     moves: step.moves,
     highlights: step.highlights,
+    why: WHY[stage - 1] ?? "",
+    maths: MATHS[stage - 1] ?? "",
   };
 }

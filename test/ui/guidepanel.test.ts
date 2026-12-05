@@ -76,6 +76,49 @@ describe("guide panel", () => {
     expect(player.log.filter((l) => l.startsWith("anim")).length).toBeGreaterThanOrEqual(total + 2);
     expect(btn(panel.root, /Next move/).disabled).toBe(true);
   });
+  it("shows the cube now (with an arrow) beside the cube after the step, and updates as moves are played", async () => {
+    const { panel } = setup(exampleState(initialState(3), 4).cube);
+    const figs = (): NodeListOf<Element> => panel.root.querySelectorAll(".compare-fig");
+    expect(figs()).toHaveLength(2);
+    expect(panel.root.querySelector(".guide-next")?.textContent).toMatch(/^Next move: /);
+    const sig = (f?: Element): string =>
+      [...(f?.querySelectorAll("rect.st, .arrow") ?? [])]
+        .map((x) => x.getAttribute("class"))
+        .join();
+    const before = sig(figs()[0]);
+    btn(panel.root, /Next move/).click();
+    await flush();
+    expect(sig(figs()[0])).not.toBe(before);
+    btn(panel.root, /Play all/).click();
+    await flush();
+    await flush();
+    expect(panel.root.querySelector(".guide-next")?.textContent).toMatch(/All moves done/);
+    expect(panel.root.querySelectorAll(".roadmap li")).toHaveLength(7);
+    expect(panel.root.querySelectorAll('.roadmap [aria-current="step"]')).toHaveLength(1);
+    expect(panel.root.textContent).toMatch(/Why this works/);
+    expect(panel.root.textContent).toMatch(/A bit of maths/);
+  });
+  it("explains why Back and Restart are disabled, and Previous step returns to the earlier step", () => {
+    const { store, panel } = setup(exampleState(initialState(3), 4).cube);
+    const start = store.state.cube;
+    expect(btn(panel.root, /Back/).title).toMatch(/Play a move first/);
+    expect(panel.root.querySelector(".guide-hint")).not.toBeNull();
+    expect(btn(panel.root, /Previous step/).disabled).toBe(true);
+    btn(panel.root, /next step/).click();
+    panel.sync(store.state.cube, true);
+    expect(store.state.cube).not.toBe(start);
+    expect(btn(panel.root, /Previous step/).disabled).toBe(false);
+    btn(panel.root, /Previous step/).click();
+    panel.sync(store.state.cube, true);
+    expect(equals(store.state.cube, start)).toBe(true);
+    expect(btn(panel.root, /Previous step/).disabled).toBe(true);
+    // Editing the cube yourself forgets the history.
+    btn(panel.root, /next step/).click();
+    panel.sync(store.state.cube, true);
+    store.update((s) => ({ ...s, cube: exampleState(initialState(3), 7).cube }));
+    panel.sync(store.state.cube, true);
+    expect(btn(panel.root, /Previous step/).disabled).toBe(true);
+  });
   it("'next step' moves the entered cube on, and following every step solves the cube", async () => {
     const store = new Store({ ...initialState(3), cube: exampleState(initialState(3), 9).cube });
     const panel = new GuidePanel(store, stubPlayer(), () => undefined);
