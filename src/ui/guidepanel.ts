@@ -54,6 +54,11 @@ export class GuidePanel {
   private after: Cube | null = null;
   /** After "Previous step": how to undo the step on the real cube. */
   private undoEl: HTMLElement | null = null;
+
+  /** True while "Previous step" instructions are showing: the screen no longer matches the real cube. */
+  get undoPending(): boolean {
+    return this.undo !== null;
+  }
   private undo: { real: Cube; moves: Move[] } | null = null;
 
   constructor(
@@ -63,6 +68,7 @@ export class GuidePanel {
   ) {
     this.root.setAttribute("aria-label", "Step-by-step guidance");
     this.root.hidden = true;
+    this.live.setAttribute("role", "status");
   }
 
   /** Re-apply visibility after the page switched modes (hidden only when there is nothing to show). */
@@ -213,10 +219,17 @@ export class GuidePanel {
     const prev = this.past.pop();
     if (!prev) return;
     // Only this screen goes back; the real cube is still where it was, so keep adding to how to undo that
-    // (pressing Previous step twice means undoing both steps, the later one first).
-    const real = this.undo?.real ?? this.cube;
-    if (real)
-      this.undo = { real, moves: [...(this.undo?.moves ?? []), ...inverseMoves(prev.moves)] };
+    // (pressing Previous step twice means undoing both steps, the later one first). If some moves of the
+    // current step were already played, those come first.
+    const first = !this.undo;
+    const real = this.undo?.real ?? this.display ?? this.cube;
+    if (real) {
+      const played = first ? inverseMoves(this.view.moves.slice(0, this.idx)) : [];
+      this.undo = {
+        real,
+        moves: [...(this.undo?.moves ?? []), ...played, ...inverseMoves(prev.moves)],
+      };
+    }
     this.expect = prev.cube;
     this.store.update((s) => ({ ...s, cube: prev.cube }));
     if (this.undo)
@@ -233,7 +246,8 @@ export class GuidePanel {
   private compareEl = el("div", "guide-compare");
   private nextEl = el("p", "guide-next");
 
-  private live = el("p", "sr-only");
+  /** One live region for the life of the panel, so announcements made right after a rebuild are heard. */
+  private readonly live = el("p", "sr-only");
 
   private announce(text: string): void {
     this.live.textContent = text;
@@ -243,15 +257,14 @@ export class GuidePanel {
     const v = this.view;
     const hadFocus = this.root.contains(document.activeElement);
     this.root.hidden = v.kind === "none";
-    this.root.replaceChildren();
+    for (const child of [...this.root.children]) if (child !== this.live) child.remove();
     this.buttons = {};
     if (v.kind === "none") return;
 
-    this.live = el("p", "sr-only");
-    this.live.setAttribute("role", "status");
     const heading = el("h2", "guide-title", v.title);
     heading.tabIndex = -1; // so focus can land here after the panel is rebuilt for a new step
-    this.root.append(heading, this.live);
+    if (!this.live.parentElement) this.root.append(this.live);
+    this.root.append(heading);
     if (hadFocus) heading.focus();
     if (v.kind !== "solved") {
       this.root.append(

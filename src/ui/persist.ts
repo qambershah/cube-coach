@@ -1,5 +1,6 @@
-import { EMPTY, fromFacelets, type Cube } from "../core/index.js";
+import { EMPTY, apply, fromFacelets, solved, type Cube } from "../core/index.js";
 import type { Backing } from "../stats/storage.js";
+import { initialState, isCentre, type AppState } from "./store.js";
 
 /** Browser storage as this module needs it. */
 export type CubeBacking = Backing & { removeItem(key: string): void };
@@ -11,13 +12,40 @@ function browserCubeBacking(): CubeBacking | null {
     return null; // access itself can throw (blocked storage)
   }
 }
-import { initialState, isCentre, type AppState } from "./store.js";
 
-/** The entered cube is kept on this device only (browser storage), so a refresh doesn't lose it. */
+/**
+ * The entered cube is kept on this device only (last tab to change it wins; tabs do not sync).
+ * Old note: the entered cube is kept on this device only (browser storage), so a refresh doesn't lose it. */
 export const CUBE_KEY = "cube-coach:cube:v1";
 const MIN_N = 2;
 const MAX_N = 7;
 const MAX_TEXT = 4000; // 7x7 is 294 stickers; anything bigger is not ours
+
+function centres(cube: Cube): string {
+  let out = "";
+  for (let i = 0; i < cube.f.length; i++) if (isCentre(cube.n, i)) out += String(cube.f[i]);
+  return out;
+}
+
+const ORIENTATIONS = new Map<number, ReadonlySet<string>>();
+
+/** Centre colours of a cube held in each of the 24 whole-cube orientations. */
+function orientations(n: number): ReadonlySet<string> {
+  const known = ORIENTATIONS.get(n);
+  if (known) return known;
+  const seen = new Set<string>();
+  const queue: Cube[] = [solved(n)];
+  while (queue.length > 0) {
+    const c = queue.pop();
+    if (!c) break;
+    const key = centres(c);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const face of [0, 1, 2] as const) queue.push(apply(c, { face, lo: 1, hi: n, turns: 1 }));
+  }
+  ORIENTATIONS.set(n, seen);
+  return seen;
+}
 
 /** Stickers as one string: digits 0-5 for colours and "." for empty. */
 export function serialiseCube(cube: Cube): string {
@@ -51,9 +79,9 @@ export function parseCube(text: string): Cube | null {
   } catch {
     return null;
   }
-  // On odd sizes the centres are fixed to the standard scheme; anything else was not written by us.
-  for (let i = 0; i < cube.f.length; i++)
-    if (isCentre(n, i) && cube.f[i] !== Math.floor(i / (n * n))) return null;
+  // On odd sizes the centres never change relative to each other, so they must be one of the 24 ways the
+  // standard scheme can be held (the guide turns the whole cube, so they are not always where they started).
+  if (n % 2 === 1 && !orientations(n).has(centres(cube))) return null;
   return cube;
 }
 

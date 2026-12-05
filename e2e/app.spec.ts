@@ -1000,3 +1000,40 @@ test("the entered cube survives a refresh, and Clear forgets it", async ({ page 
   await expect(page.getByLabel("Cube size")).toHaveValue("3");
   expect(problems).toEqual([]);
 });
+
+test("a refresh in the middle of a guided solve keeps your cube, even after the whole-cube turn", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const stickers = (): Promise<string> =>
+    page
+      .locator("button.sticker")
+      .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["c"]).join(""));
+  // Go on until the white-to-bottom turn has been done (the guide is past step 1).
+  for (let i = 0; i < 40; i++) {
+    const title = (await page.locator(".guide-title").textContent()) ?? "";
+    if (/Step [3-7]/.test(title)) break;
+    await page.getByRole("button", { name: "Play all" }).click();
+    await expect(page.getByRole("button", { name: "Next move" })).toBeDisabled({ timeout: 20_000 });
+    await page.getByRole("button", { name: /next step/ }).click();
+  }
+  await expect(page.locator(".guide-title")).toContainText(/Step [3-7]/);
+  const before = await stickers();
+  await page.reload();
+  expect(await stickers()).toBe(before);
+  await expect(page.locator(".guide")).toBeVisible();
+  // After Previous step the real cube is unchanged, so that is the one that is kept.
+  await page.getByRole("button", { name: "Play all" }).click();
+  await expect(page.getByRole("button", { name: "Next move" })).toBeDisabled({ timeout: 20_000 });
+  await page.getByRole("button", { name: /next step/ }).click();
+  const real = await stickers();
+  await page.getByRole("button", { name: "Previous step" }).click();
+  await expect(page.locator(".guide-undo")).toBeVisible();
+  expect(await stickers()).not.toBe(real);
+  await page.reload();
+  expect(await stickers()).toBe(real);
+  expect(problems).toEqual([]);
+});

@@ -14,7 +14,7 @@ import {
   select,
   solvedState,
 } from "./store.js";
-import { colourCounts } from "../core/index.js";
+import { colourCounts, type Cube } from "../core/index.js";
 import { GuidePanel } from "./guidepanel.js";
 import { ChallengePanel, type ChallengeOptions } from "./challengepanel.js";
 import { TimerPanel, type TimerOptions } from "./timerpanel.js";
@@ -29,6 +29,7 @@ export function mountApp(
   cameraSource: MediaSource = browserCamera,
   timerOptions: TimerOptions = {},
   challengeOptions: ChallengeOptions = {},
+  persist: ((cube: Cube) => void) | null = null,
 ): Store {
   const header = el("header", "top");
   header.append(el("h1", "title", "Cube Coach"));
@@ -241,5 +242,15 @@ export function mountApp(
   };
   store.subscribe(render);
   render();
+  if (persist) {
+    let saved = store.state.cube;
+    store.subscribe((s) => {
+      // After "Previous step" the screen shows an earlier state while the real cube is still where it was:
+      // keep the last saved cube (the real one) until the user moves on or edits.
+      if (s.cube === saved || guide.undoPending) return;
+      saved = s.cube;
+      persist(s.cube);
+    });
+  }
   return store;
 }

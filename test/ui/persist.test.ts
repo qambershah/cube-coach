@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { equals, solved } from "../../src/core/index.js";
+import {
+  applyAll,
+  equals,
+  nextStep,
+  parse,
+  randomState3,
+  seededRng,
+  solved,
+} from "../../src/core/index.js";
 import {
   CUBE_KEY,
   parseCube,
@@ -95,5 +103,40 @@ describe("saved cube", () => {
     const junk = memory();
     junk.data.set(CUBE_KEY, "{{{");
     expect(restoreState(junk).cube.n).toBe(3);
+  });
+  it("keeps a cube that the guide has turned over (centres no longer in their starting places)", () => {
+    for (const t of ["z2", "x", "y'", "x y", "z' x2"]) {
+      const c = applyAll(solved(3), parse(t, 3));
+      const back = parseCube(serialiseCube(c));
+      expect(back && equals(back, c)).toBe(true);
+    }
+    // every cube reached while following the solver, including after the whole-cube turns
+    let steps = 0;
+    for (let seed = 0; seed < 25; seed++) {
+      let c = randomState3(seededRng(seed));
+      for (let i = 0; i < 40; i++) {
+        const s = nextStep(c, 0);
+        if (s.kind === "solved" || s.kind === "invalid") break;
+        c = applyAll(c, s.moves);
+        const back = parseCube(serialiseCube(c));
+        expect(back && equals(back, c)).toBe(true);
+        steps++;
+      }
+    }
+    expect(steps).toBeGreaterThan(200);
+  });
+  it("still rejects centres that no whole-cube turn can produce", () => {
+    const good = JSON.parse(serialiseCube(solved(3))) as { v: number; n: number; f: string };
+    const swap = (f: string, a: number, b: number): string => {
+      const arr = f.split("");
+      [arr[a], arr[b]] = [arr[b] ?? "", arr[a] ?? ""];
+      return arr.join("");
+    };
+    // swapping two centres is a mirror image of a cube, not a rotation
+    const mirrored = swap(good.f, 4, 13);
+    expect(parseCube(JSON.stringify({ ...good, f: mirrored }))).toBeNull();
+    // two faces with the same centre colour
+    const dup = `${good.f.slice(0, 13)}${good.f.charAt(4)}${good.f.slice(14)}`;
+    expect(parseCube(JSON.stringify({ ...good, f: dup }))).toBeNull();
   });
 });
