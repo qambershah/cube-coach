@@ -15,7 +15,6 @@ function browserCubeBacking(): CubeBacking | null {
 
 /**
  * The entered cube is kept on this device only (last tab to change it wins; tabs do not sync).
- * Old note: the entered cube is kept on this device only (browser storage), so a refresh doesn't lose it. */
 export const CUBE_KEY = "cube-coach:cube:v1";
 const MIN_N = 2;
 const MAX_N = 7;

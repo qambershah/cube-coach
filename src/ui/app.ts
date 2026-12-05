@@ -246,7 +246,7 @@ export function mountApp(
     let saved = store.state.cube;
     store.subscribe((s) => {
       // After "Previous step" the screen shows an earlier state while the real cube is still where it was:
-      // keep the last saved cube (the real one) until the user moves on or edits.
+      // keep the last saved cube (the closest to the real one) until the user moves on or edits.
       if (s.cube === saved || guide.undoPending) return;
       saved = s.cube;
       persist(s.cube);
