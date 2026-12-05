@@ -24,7 +24,7 @@
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
-    "@types/node": "24.19.4",
+    "@types/node": "26.6.11",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
     "fast-check": "4.11.0",
