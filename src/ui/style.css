@@ -1089,6 +1089,6 @@ select:focus-visible {
 
 @media (max-height: 500px) {
   .scan:not([hidden]) .scan-frame {
-    width: min(100%, 520px, calc((100dvh - 170px) * var(--rn, 1.3333)));
+    width: min(100%, 520px, calc((100dvh - 235px) * var(--rn, 1.3333)));
   }
 }
