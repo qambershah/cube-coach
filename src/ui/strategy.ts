@@ -31,6 +31,9 @@ const SIDE_PAIRS: readonly (readonly [number, number])[] = [
 ];
 const OPPOSITE = [3, 4, 5, 0, 1, 2] as const;
 
+/** Order used when listing centres: white, yellow, red, green, orange, blue. */
+const ORDER = [0, 3, 1, 2, 4, 5];
+const byOrder = (a: number, b: number): number => ORDER.indexOf(a) - ORDER.indexOf(b);
 const faceOf = (i: number): number => Math.floor(i / 9);
 const centre = (c: Cube, face: number): number => c.f[face * 9 + 4] ?? 255;
 const same = (a: readonly number[], b: readonly number[]): boolean =>
@@ -126,7 +129,7 @@ function layerWord(c: Cube, st: readonly number[]): string {
 function slotWords(c: Cube, st: readonly number[]): string {
   const names = st
     .map((i) => centre(c, faceOf(i)))
-    .sort((a, b) => a - b)
+    .sort(byOrder)
     .map(colourName);
   return st.length === 2
     ? `between the ${names.join(" and ")} centres`
@@ -180,10 +183,10 @@ const PLANS: Record<string, readonly string[]> = {
     "Two yellow edges match but they sit opposite each other, so one run of the sequence turns this into the adjacent case and a second run finishes it.",
   ],
   "one-corner-correct": [
-    "One yellow corner is already in the right place. We keep it still and cycle the other three around it (this can take the sequence once or twice).",
+    "With the yellow edges lined up with their sides, one yellow corner is in the right place. We keep it still and cycle the other three around it (this can take the sequence once or twice).",
   ],
   "no-corner-correct": [
-    "No yellow corner is in the right place, so one cycle first puts exactly one corner right; then we use it as the fixed point for the next cycle.",
+    "With the yellow edges lined up with their sides, no yellow corner is in the right place. One cycle first puts exactly one corner right; then we use it as the fixed point for the next cycle.",
   ],
   "corner-twist": [
     "A yellow corner needs twisting in place. The double trigger turns one corner a third of a turn. The lower layers look scrambled in between, and they come back when the last corner is done.",
@@ -241,15 +244,22 @@ export function strategyFor(cube: Cube, step: Step | null): Strategy | null {
     situation.push(
       `${String(up)} of the 4 yellow edges show yellow on the yellow face (${up === 0 ? "a dot" : up === 2 ? "an L or a line" : "a cross"}).`,
     );
-  } else if (step.stage === 5 || step.stage === 6) {
+  } else if (step.stage === 5) {
     // the yellow layer can be turned freely, so say how many would match at its best position
-    const best = bestTurned(cube, list);
+    const best = bestTurned(cube, list, list);
     situation.push(
       `Right now ${String(before.length)} of ${String(total)} ${stageNoun(step.stage)}. Turning the yellow layer to its best position gives ${String(best.length)}${best.length ? ` (${join(names(best))})` : ""}.`,
     );
+  } else if (step.stage === 6) {
+    // the solver lines the yellow edges up with their sides first, then looks at the corners
+    const aligned = alignedByEdges(cube);
+    const there = list.filter((it) => it.ok(aligned));
+    situation.push(
+      `Right now ${String(before.length)} of ${String(total)} ${stageNoun(step.stage)}. With the yellow layer turned so the yellow edges line up with their sides, ${String(there.length)} ${there.length === 1 ? "is" : "are"} in the right place${there.length ? ` (${join(names(there))})` : ""}.`,
+    );
   } else {
     situation.push(
-      `At the start of this step ${String(before.length)} of ${String(total)} ${stageNoun(step.stage)}${before.length ? ` (${join(names(before))})` : ""}.`,
+      `At the start of this step: ${String(before.length)} of ${String(total)} ${stageNoun(step.stage)}${before.length ? ` (${join(names(before))})` : ""}.`,
     );
   }
   if (target) {
@@ -281,26 +291,44 @@ export function strategyFor(cube: Cube, step: Step | null): Strategy | null {
       midStates.push(c);
     }
   }
-  const wobbly: { stage: number; its: Item[] }[] = [];
+  // Each physical piece once: stages 4 and 5 are the same yellow edges, 6 and 7 the same corners.
+  const family = [1, 2, 3, 4, 4, 5, 5];
+  const wobbly = new Map<number, Map<string, Item>>();
   let keptCount = 0;
   const lostNow: Item[] = [];
   for (let sg = 1; sg <= step.stage; sg++) {
     const its = items(sg).filter((it) => it.ok(cube));
     const stays = its.filter((it) => it.ok(end));
     keptCount += stays.length;
-    const out = stays.filter((it) => midStates.some((c) => !it.ok(c)));
-    if (out.length > 0) wobbly.push({ stage: sg, its: out });
+    for (const it of stays.filter((x) => midStates.some((c) => !x.ok(c)))) {
+      const fam = family[sg - 1] ?? sg;
+      const group = wobbly.get(fam) ?? new Map<string, Item>();
+      group.set(it.name, it);
+      wobbly.set(fam, group);
+    }
     if (sg === step.stage) lostNow.push(...its.filter((it) => !it.ok(end)));
   }
-  if (wobbly.length > 0) {
-    const count = wobbly.reduce((n, w) => n + w.its.length, 0);
-    const parts = wobbly.map((w) =>
-      w.its.length <= 2
-        ? `the ${join(names(w.its))}`
-        : `${String(w.its.length)} of the ${pieceNoun(w.stage)}`,
+  if (wobbly.size > 0) {
+    const count = [...wobbly.values()].reduce((n, g) => n + g.size, 0);
+    const famNoun = [
+      "",
+      "white cross edges",
+      "white corners",
+      "middle-layer edges",
+      "yellow edges",
+      "yellow corners",
+    ];
+    const parts = [...wobbly.entries()].map(([fam, g]) =>
+      g.size <= 2
+        ? `the ${join([...g.keys()])}`
+        : g.size === 4
+          ? `all 4 ${famNoun[fam] ?? "pieces"}`
+          : `${String(g.size)} of the ${famNoun[fam] ?? "pieces"}`,
     );
     cost.push(
-      `Part-way through this step ${join(parts)} ${count === 1 ? "leaves its place" : "leave their places"}, which can look like undoing your work. ${count === 1 ? "It comes" : "They come"} back by the end of the step, so do not stop in the middle.`,
+      count === 1
+        ? `Part-way through this step ${parts.join("")} leaves its place, which can look like undoing your work. It comes back by the end of the step, so do not stop in the middle.`
+        : `Part-way through this step some of your pieces leave their places (${parts.join("; ")}), which can look like undoing your work. They come back by the end of the step, so do not stop in the middle.`,
     );
   } else if (keptCount > 0) {
     cost.push("Everything you have already placed stays in place the whole time.");
@@ -322,30 +350,38 @@ export function strategyFor(cube: Cube, step: Step | null): Strategy | null {
 }
 
 /** How many of the stage's pieces are right once the yellow layer is turned to the best position. */
-function bestTurned(cube: Cube, list: readonly Item[]): Item[] {
+function bestTurned(cube: Cube, score: readonly Item[], list: readonly Item[]): Item[] {
   const yellow = [0, 1, 2, 3, 4, 5].find((f) => centre(cube, f) === Y) ?? 3;
   let best: Item[] = [];
+  let bestScore = -1;
   let c = cube;
   for (let t = 0; t < 4; t++) {
     const now = list.filter((it) => it.ok(c));
-    if (now.length > best.length) best = now;
+    if (score.filter((it) => it.ok(c)).length > bestScore) {
+      bestScore = score.filter((it) => it.ok(c)).length;
+      best = now;
+    }
     c = applyAll(c, [{ face: yellow as Face, lo: 1, hi: 1, turns: 1 }]);
   }
   return best;
 }
 
-function pieceNoun(stage: number): string {
-  return (
-    [
-      "white cross edges",
-      "white corners",
-      "middle-layer edges",
-      "yellow cross edges",
-      "yellow edges",
-      "yellow corners",
-      "yellow corners",
-    ][stage - 1] ?? "pieces"
-  );
+/** The cube with the yellow layer turned so the most yellow edges match their sides (what the solver does before it looks at corners). */
+function alignedByEdges(cube: Cube): Cube {
+  const yellow = [0, 1, 2, 3, 4, 5].find((f) => centre(cube, f) === Y) ?? 3;
+  const edges = items(5);
+  let bestCube = cube;
+  let bestN = -1;
+  let c = cube;
+  for (let t = 0; t < 4; t++) {
+    const n = edges.filter((it) => it.ok(c)).length;
+    if (n > bestN) {
+      bestN = n;
+      bestCube = c;
+    }
+    c = applyAll(c, [{ face: yellow as Face, lo: 1, hi: 1, turns: 1 }]);
+  }
+  return bestCube;
 }
 
 function stageNoun(stage: number): string {
@@ -364,7 +400,7 @@ function stageNoun(stage: number): string {
 
 function homeWords(c: Cube, it: Item): string {
   const faces = [...it.cols]
-    .sort((a, b) => a - b)
+    .sort(byOrder)
     .map((col) => [0, 1, 2, 3, 4, 5].find((f) => centre(c, f) === col))
     .filter((f): f is number => f !== undefined);
   const names = faces.map((f) => colourName(centre(c, f)));
