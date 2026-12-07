@@ -895,16 +895,25 @@ select:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0 0 8px;
 }
 .compare-fig {
   margin: 0;
-  flex: 1 1 0;
-  max-width: 240px;
+  flex: 1 1 130px;
+  max-width: 220px;
+  padding: 4px;
+  border: 2px solid transparent;
+  border-radius: 8px;
   text-align: center;
   font-size: 0.82rem;
   color: var(--muted);
+}
+.compare-fig.now {
+  border-color: var(--fg);
+  color: var(--fg);
+  font-weight: 600;
 }
 .compare-arrow {
   font-size: 1.4rem;

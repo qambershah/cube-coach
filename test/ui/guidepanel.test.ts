@@ -79,7 +79,9 @@ describe("guide panel", () => {
   it("shows the cube now (with an arrow) beside the cube after the step, and updates as moves are played", async () => {
     const { panel } = setup(exampleState(initialState(3), 4).cube);
     const figs = (): NodeListOf<Element> => panel.root.querySelectorAll(".compare-fig");
-    expect(figs()).toHaveLength(2);
+    const moves = panel.root.querySelectorAll(".mv").length;
+    expect(figs()).toHaveLength(moves + 1); // one picture per move, then "after this step"
+    expect(panel.root.querySelector(".compare-fig.now")).toBe(figs()[0]);
     expect(panel.root.querySelector(".guide-next")?.textContent).toMatch(/^Next move: /);
     const sig = (f?: Element): string =>
       [...(f?.querySelectorAll("rect.st, .arrow") ?? [])]
@@ -88,7 +90,8 @@ describe("guide panel", () => {
     const before = sig(figs()[0]);
     btn(panel.root, /Next move/).click();
     await flush();
-    expect(sig(figs()[0])).not.toBe(before);
+    expect(sig(figs()[0])).toBe(before); // each picture stays the state before its own move
+    expect(panel.root.querySelector(".compare-fig.now")).toBe(figs()[1]); // the highlight moved on
     btn(panel.root, /Play all/).click();
     await flush();
     await flush();

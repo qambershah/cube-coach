@@ -52,6 +52,8 @@ export class GuidePanel {
   };
   /** The cube after the whole step (never changes while the step is shown). */
   private after: Cube | null = null;
+  /** The cube before each move of the step (states[i] is what you should see just before move i+1). */
+  private states: Cube[] = [];
   /** After "Previous step": how to undo the step on the real cube. */
   private undoEl: HTMLElement | null = null;
 
@@ -110,6 +112,14 @@ export class GuidePanel {
     this.view = viewOf(this.step);
     this.words = usable ? wordsFor(cube, this.view.moves) : { lines: [], faceColours: [] };
     this.after = usable && this.view.moves.length > 0 ? applyAll(cube, this.view.moves) : null;
+    this.states = [];
+    if (usable) {
+      let c = cube;
+      for (const m of this.view.moves) {
+        this.states.push(c);
+        c = apply(c, m);
+      }
+    }
     this.build();
   }
 
@@ -372,25 +382,31 @@ export class GuidePanel {
       this.nextEl.textContent = "";
       return;
     }
-    const move = view.moves[this.idx];
-    const arrow = arrowFor(move);
-    const fig = (cap: string, pic: SVGSVGElement): HTMLElement => {
-      const f = el("figure", "compare-fig");
+    const many = view.moves.length > 1;
+    const fig = (cap: string, pic: SVGSVGElement, now: boolean): HTMLElement => {
+      const f = el("figure", now ? "compare-fig now" : "compare-fig");
+      if (now) f.setAttribute("aria-current", "step");
       f.append(pic, el("figcaption", undefined, cap));
       return f;
     };
-    this.compareEl.replaceChildren(
-      fig(
-        "Now",
-        miniNet(
-          display,
-          arrow ? "Your cube now, with an arrow on the face to turn next" : "Your cube now",
-          arrow,
-        ),
-      ),
+    // One picture per move, so each instruction has its own "what it looks like before this move".
+    const figs = view.moves.map((m, i) => {
+      const arrow = arrowFor(m);
+      const state = i === this.idx ? display : (this.states[i] ?? cube);
+      const cap = many ? `Move ${String(i + 1)} of ${String(view.moves.length)}` : "Now";
+      const label = `${many ? `Before move ${String(i + 1)}` : "Your cube now"}${arrow ? ", with an arrow on the face to turn" : ""}`;
+      return fig(cap, miniNet(state, label, arrow), i === this.idx);
+    });
+    const parts: HTMLElement[] = [];
+    figs.forEach((f, i) => {
+      if (i > 0) parts.push(this.arrowSpan());
+      parts.push(f);
+    });
+    parts.push(
       this.arrowSpan(),
-      fig("After this step", miniNet(after, "Your cube after finishing this step", null)),
+      fig("After this step", miniNet(after, "Your cube after finishing this step", null), false),
     );
+    this.compareEl.replaceChildren(...parts);
     const line = this.words.lines[this.idx];
     this.nextEl.textContent = line
       ? `Next move: ${line}`

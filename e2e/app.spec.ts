@@ -930,7 +930,8 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
   await page.goto("/");
   await page.getByRole("button", { name: "Try an example" }).click();
   const guide = page.locator(".guide");
-  await expect(guide.locator(".compare-fig")).toHaveCount(2);
+  const moveCount = await guide.locator(".mv").count();
+  await expect(guide.locator(".compare-fig")).toHaveCount(moveCount + 1);
   await expect(guide.locator(".roadmap li")).toHaveCount(7);
   await expect(guide.locator(".roadmap [aria-current='step']")).toHaveCount(1);
   // The arrow is drawn on the "now" picture only, and is really visible (has size on screen).
@@ -938,7 +939,7 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
   await expect(arrow).toBeVisible();
   const box = await arrow.boundingBox();
   expect(box?.width ?? 0).toBeGreaterThan(4);
-  await expect(guide.locator(".compare-fig").nth(1).locator(".arrow")).toHaveCount(0);
+  await expect(guide.locator(".compare-fig").last().locator(".arrow")).toHaveCount(0);
   await guide.screenshot({ path: "test-results/coach-guide.png" });
   // Disabled buttons say why.
   await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveAttribute(
