@@ -183,10 +183,10 @@ const PLANS: Record<string, readonly string[]> = {
     "Two yellow edges match but they sit opposite each other, so one run of the sequence turns this into the adjacent case and a second run finishes it.",
   ],
   "one-corner-correct": [
-    "With the yellow edges lined up with their sides, one yellow corner is in the right place. We keep it still and cycle the other three around it (this can take the sequence once or twice).",
+    "With the yellow edges lined up with their sides, one yellow corner is in the right place. The sequence cycles the other three corners round it. That corner is moved out part-way and comes back to the same place, and this can take the sequence once or twice.",
   ],
   "no-corner-correct": [
-    "With the yellow edges lined up with their sides, no yellow corner is in the right place. One cycle first puts exactly one corner right; then we use it as the fixed point for the next cycle.",
+    "With the yellow edges lined up with their sides, no yellow corner is in the right place. One cycle first puts exactly one corner right; the next cycle then leaves that corner in the same place and moves the other three.",
   ],
   "corner-twist": [
     "A yellow corner needs twisting in place. The double trigger turns one corner a third of a turn. The lower layers look scrambled in between, and they come back when the last corner is done.",
