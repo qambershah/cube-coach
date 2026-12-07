@@ -1062,6 +1062,14 @@ select:focus-visible {
   display: none;
 }
 
+.strategy-h {
+  margin: 10px 0 2px;
+  font-size: 0.95rem;
+}
+.guide-strategy p {
+  margin: 0 0 4px;
+}
+
 /* ---- looping 3D preview ---- */
 .loop {
   display: flex;
