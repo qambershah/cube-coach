@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { apply, applyAll, equals, parse, solved } from "../../src/core/index.js";
+import {
+  apply,
+  applyAll,
+  equals,
+  parse,
+  solved,
+  type Cube,
+  type Move,
+} from "../../src/core/index.js";
 import { LettersPanel, moveWords } from "../../src/ui/letterspanel.js";
 
 const flush = async (): Promise<void> => {
@@ -16,21 +24,127 @@ const btn = (root: HTMLElement, label: RegExp): HTMLButtonElement => {
 const make = (random: () => number = () => 0): LettersPanel => new LettersPanel({ ms: 0, random });
 
 describe("moveWords", () => {
-  const m = (s: string): ReturnType<typeof parse>[number] => {
-    const mv = parse(s, 3)[0];
+  const w = (t: string): string => {
+    const mv = parse(t, 3)[0];
     if (!mv) throw new Error("bad");
-    return mv;
+    return moveWords(mv);
   };
   it("names the face, its centre colour and the direction, in words", () => {
-    expect(moveWords(m("R"))).toMatch(
-      /R: turn the right face \(the red-centre face\) a quarter turn clockwise/,
+    expect(w("R")).toMatch(
+      /^R: turn the right face \(the red-centre face\) a quarter turn clockwise/,
     );
-    expect(moveWords(m("U'"))).toMatch(
-      /U': turn the top face \(the white-centre face\) a quarter turn anticlockwise/,
+    expect(w("U'")).toMatch(
+      /^U': turn the top face \(the white-centre face\) a quarter turn anticlockwise/,
     );
-    expect(moveWords(m("F2"))).toMatch(/F2: .*front face \(the green-centre face\) a half turn/);
-    expect(moveWords(m("x"))).toMatch(/^Turn the whole cube/);
-    expect(moveWords(m("Rw"))).toMatch(/together with the layer/);
+    expect(w("F2")).toMatch(/^F2: .*front face \(the green-centre face\) a half turn/);
+  });
+  it("whole-cube, wide and inner-layer moves are described accurately", () => {
+    expect(w("x")).toMatch(/^x: turn the whole cube a quarter turn clockwise.*right face\.$/);
+    expect(w("Rw")).toMatch(/^Rw: turn the right face together with the layer beneath it /);
+    expect(w("3Rw")).toMatch(/^x: turn the whole cube/); // all three layers is the whole cube
+    expect(w("2R")).toMatch(/^2R: turn only layer 2, counting inwards from the right face/);
+    expect(w("3R")).toMatch(/^3R: turn only layer 3/);
+    expect(w("2-3Rw")).toMatch(/^2-3Rw: turn layers 2 to 3, counting inwards/);
+    expect(w("2R")).not.toMatch(/together with/);
+  });
+});
+
+/** A view whose turns wait until the test lets them finish, to test what happens when something interrupts. */
+function heldView(): {
+  view: {
+    root: HTMLElement;
+    render: (c: Cube) => void;
+    animate: (m: Move, ms: number, next: Cube) => Promise<void>;
+  };
+  finish: () => void;
+  shown: () => Cube | null;
+} {
+  let release: (() => void) | null = null;
+  let shown: Cube | null = null;
+  return {
+    view: {
+      root: document.createElement("div"),
+      render: (c) => {
+        shown = c;
+        release?.(); // a repaint cancels a turn in progress, as the real 3D view does
+      },
+      animate: () =>
+        new Promise<void>((resolve) => {
+          release = () => {
+            release = null;
+            resolve();
+          };
+        }).then(() => undefined),
+    },
+    finish: () => {
+      release?.();
+    },
+    shown: () => shown,
+  };
+}
+
+describe("LettersPanel: interruptions leave screen, cube and chips in step", () => {
+  const rig = (): { p: LettersPanel; h: ReturnType<typeof heldView> } => {
+    const h = heldView();
+    const p = new LettersPanel({ ms: 450, random: () => 0, view: h.view });
+    return { p, h };
+  };
+
+  it("picking a face mid-step cancels the step: nothing half-done is kept and buttons come back", async () => {
+    const { p, h } = rig();
+    p.loadSequence("R U R' U'");
+    btn(p.root, /^Step forward/).click();
+    await flush();
+    btn(p.root, /^F\s+Front/).click(); // repaints, which cancels the held turn
+    await flush();
+    expect(p.state.pos).toBe(0);
+    expect(equals(p.demoCube, solved(3))).toBe(true);
+    expect(btn(p.root, /^Step forward/).disabled).toBe(false);
+    expect(h.shown()).not.toBeNull();
+  });
+
+  it("Reset mid-step brings every button back and returns to move 0", async () => {
+    const { p } = rig();
+    p.loadSequence("R U R' U'");
+    btn(p.root, /^Step forward/).click();
+    await flush();
+    btn(p.root, /Reset the cube/).click();
+    await flush();
+    expect(p.state.pos).toBe(0);
+    expect(btn(p.root, /^Step forward/).disabled).toBe(false);
+    expect(btn(p.root, /Play the sequence/).disabled).toBe(false);
+  });
+
+  it("answering the quiz clears a loaded sequence, so chips never disagree with the cube", async () => {
+    const { p, h } = rig();
+    p.loadSequence("R U R' U'");
+    btn(p.root, /^Step forward/).click();
+    h.finish();
+    await flush();
+    const rows = [...p.root.querySelectorAll<HTMLElement>(".letters-row")].filter((r) =>
+      /Which/.test(r.getAttribute("aria-label") ?? ""),
+    );
+    const [faces, turns] = rows;
+    if (!faces || !turns) throw new Error("rows");
+    btn(faces, /Up/).click();
+    btn(turns, /^Clockwise/).click();
+    await flush();
+    expect(p.root.querySelectorAll(".letters-chip")).toHaveLength(0);
+    expect(p.state.total).toBe(0);
+    expect(p.root.querySelector(".letters-words")?.textContent).toMatch(/cleared/);
+  });
+
+  it("leaving the tab mid-play stops the playback", async () => {
+    const { p, h } = rig();
+    p.loadSequence("R U R' U'");
+    btn(p.root, /Play the sequence/).click();
+    await flush();
+    p.visible = false;
+    for (let i = 0; i < 12; i++) {
+      h.finish();
+      await flush();
+    }
+    expect(p.state.pos).toBeLessThan(4);
   });
 });
 

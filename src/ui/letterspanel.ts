@@ -9,6 +9,15 @@ export interface LettersOptions {
   readonly ms?: number;
   /** Replaceable in tests. */
   readonly random?: () => number;
+  /** Replaceable in tests (a view whose turns can be held back to test races). */
+  readonly view?: PracticeView;
+}
+
+/** What the panel needs from its 3D view. */
+export interface PracticeView {
+  readonly root: HTMLElement;
+  render(cube: Cube, bad: ReadonlySet<number>, focus?: ReadonlySet<number>): void;
+  animate(m: Move, ms: number, next: Cube): Promise<void>;
 }
 
 const FACE_WORDS = [
@@ -27,6 +36,20 @@ const EXAMPLES: readonly { label: string; text: string }[] = [
   { label: "A longer one", text: "F R U R' U' F'" },
 ];
 
+/** A beginner-friendly reason for a move the parser could not read. */
+function friendly(e: ParseError): string {
+  const tok = e.token.length > 20 ? `${e.token.slice(0, 20)}…` : e.token;
+  const base = `I couldn't read "${tok}"`;
+  if (/^\d+$/.test(e.token) || /^[)(]/.test(e.token))
+    return `${base}. Repeating a group, like (R U)2, isn't supported: write the moves out one after another.`;
+  if (/^[URFDLB][URFDLB'2]{2,}$/i.test(e.token) && !/''|22/.test(e.token))
+    return `${base}. Put a space between moves: R U R' U'.`;
+  if (/''|[URFDLB][3-9]/.test(e.token))
+    return `${base}. A move is a letter, then at most one ' (other way) or a 2 (half turn).`;
+  const why = e.message.split(" at position")[0] ?? "unknown move";
+  return `${base}: ${why}. Moves look like R, U', F2.`;
+}
+
 const suffix = (t: 1 | 2 | 3): string => (t === 1 ? "" : t === 2 ? "2" : "'");
 const turnWords = (t: 1 | 2 | 3): string =>
   t === 2
@@ -37,26 +60,34 @@ const turnWords = (t: 1 | 2 | 3): string =>
 
 /** One move in plain words, with the centre colour so it can be found on a real cube. */
 export function moveWords(m: Move, n = 3): string {
-  const letter = FACE_LETTERS.charAt(m.face);
-  const code = `${letter}${suffix(m.turns)}`;
-  const whole = m.lo === 1 && m.hi === n;
-  if (whole)
-    return `Turn the whole cube ${turnWords(m.turns)}, the way you would turn the ${FACE_SHORT[m.face]} face.`;
+  const code = format([m], n);
+  const face = FACE_SHORT[m.face];
+  if (m.lo === 1 && m.hi === n)
+    return `${code}: turn the whole cube ${turnWords(m.turns)}, the way you would turn the ${face} face.`;
   if (m.lo === 1 && m.hi === 1)
-    return `${code}: turn the ${FACE_SHORT[m.face]} face (the ${colourName(m.face)}-centre face) ${turnWords(m.turns)}.`;
-  return `${format([m], n)}: turn the ${FACE_SHORT[m.face]} face together with the layer${m.hi - m.lo > 0 ? "s" : ""} beneath it ${turnWords(m.turns)}.`;
+    return `${code}: turn the ${face} face (the ${colourName(m.face)}-centre face) ${turnWords(m.turns)}.`;
+  if (m.lo === 1) {
+    const extra = m.hi - 1;
+    return `${code}: turn the ${face} face together with the ${extra === 1 ? "layer" : `${String(extra)} layers`} beneath it ${turnWords(m.turns)}.`;
+  }
+  const which =
+    m.lo === m.hi ? `only layer ${String(m.lo)}` : `layers ${String(m.lo)} to ${String(m.hi)}`;
+  return `${code}: turn ${which}, counting inwards from the ${face} face, the same way the ${face} face would turn: ${turnWords(m.turns)}.`;
 }
 
 /** A practice area for the move letters, on a solved cube, with its own 3D view. Nothing is stored. */
 export class LettersPanel {
   readonly root = el("section", "letters");
-  private readonly view = new CubeView();
+  private readonly view: PracticeView;
   private readonly random: () => number;
   private readonly fixedMs: number | undefined;
   private cube: Cube = solved(3);
   private busy = false;
   private token = 0;
   private face = 1;
+  private faceOutlined = true;
+  /** The loaded sequence was dropped because a single turn was practised on the shared cube. */
+  private cleared = false;
   private readonly note = el("p", "letters-note");
   private readonly turnButtons: HTMLButtonElement[] = [];
   private readonly faceButtons: HTMLButtonElement[] = [];
@@ -83,6 +114,7 @@ export class LettersPanel {
   private readonly seqPlay = el("button", "action", "Play the sequence");
 
   constructor(opts: LettersOptions = {}) {
+    this.view = opts.view ?? new CubeView();
     this.random = opts.random ?? Math.random;
     this.fixedMs = opts.ms;
     this.root.hidden = true;
@@ -140,10 +172,9 @@ export class LettersPanel {
     const reset = el("button", "action", "Reset the cube");
     reset.type = "button";
     reset.addEventListener("click", () => {
-      this.token++;
-      this.busy = false;
       this.cube = solved(3);
-      this.paint(this.cube);
+      this.pos = 0;
+      this.cancel();
       this.note.textContent = "The cube is back to solved.";
     });
     turnRow.append(reset);
@@ -157,7 +188,26 @@ export class LettersPanel {
 
   set visible(v: boolean) {
     this.root.hidden = !v;
-    if (v) this.paint(this.cube);
+    if (!v) this.cancel();
+    else this.paint(this.cube);
+  }
+
+  /** Stop whatever is animating or playing and show the committed cube again (nothing half-done is kept). */
+  private cancel(): void {
+    this.token++;
+    this.busy = false;
+    this.paint(this.cube, this.faceOutlined ? this.face : null);
+    this.refreshSeq();
+  }
+
+  /** Practising a single turn on the cube replaces a loaded sequence (they share one cube). */
+  private unloadSequence(): void {
+    if (this.seq.length === 0) return;
+    this.seq = [];
+    this.states = [];
+    this.pos = 0;
+    this.cleared = true;
+    this.refreshSeq();
   }
 
   private ms(): number {
@@ -174,7 +224,9 @@ export class LettersPanel {
   }
 
   private selectFace(f: number, say = true): void {
+    if (say) this.cancel();
     this.face = f;
+    this.faceOutlined = true;
     const letter = FACE_LETTERS.charAt(f);
     this.faceButtons.forEach((b, i) => {
       b.setAttribute("aria-pressed", String(i === f));
@@ -189,12 +241,13 @@ export class LettersPanel {
   }
 
   /** Turn a face on the practice cube and say what happened. */
-  private async demo(m: Move): Promise<void> {
-    if (this.busy) return;
-    const my = ++this.token;
+  private async demo(m: Move, say = true): Promise<void> {
+    this.cancel();
+    this.unloadSequence();
+    const my = this.token;
     this.busy = true;
     const next = apply(this.cube, m);
-    this.note.textContent = moveWords(m);
+    if (say) this.note.textContent = moveWords(m);
     try {
       await this.view.animate(m, this.ms(), next);
     } catch {
@@ -240,8 +293,10 @@ export class LettersPanel {
     this.quizNext.type = "button";
     this.quizNext.addEventListener("click", () => {
       this.ask();
+      this.quizText.focus(); // the button that had focus is hidden now
     });
     this.quizFeedback.setAttribute("role", "status");
+    this.quizText.tabIndex = -1;
     this.root.append(
       this.quizText,
       this.quizFaces,
@@ -282,8 +337,11 @@ export class LettersPanel {
     this.quizNext.hidden = false;
     this.quizNext.focus();
     this.cube = solved(3);
+    this.pos = 0;
+    this.cancel();
+    this.unloadSequence();
     this.paint(this.cube);
-    void this.demo(q);
+    void this.demo(q, false); // the feedback line already says it
   }
 
   // ---- reading a sequence ----
@@ -300,7 +358,6 @@ export class LettersPanel {
     const label = el("label", "letters-label", "Moves");
     this.seqInput.type = "text";
     this.seqInput.value = EXAMPLES[0]?.text ?? "";
-    this.seqInput.maxLength = 600;
     this.seqInput.autocomplete = "off";
     this.seqInput.spellcheck = false;
     this.seqInput.setAttribute("autocapitalize", "off");
@@ -347,6 +404,7 @@ export class LettersPanel {
   loadSequence(text: string): boolean {
     this.token++;
     this.busy = false;
+    this.cleared = false;
     this.seqError.textContent = "";
     const trimmed = text.trim();
     if (trimmed === "") {
@@ -358,9 +416,7 @@ export class LettersPanel {
       moves = parse(trimmed, 3);
     } catch (e) {
       this.seqError.textContent =
-        e instanceof ParseError
-          ? `I couldn't read "${e.token}": ${e.message.split(" at position")[0] ?? "unknown move"}. Moves look like R, U', F2.`
-          : "I couldn't read those moves.";
+        e instanceof ParseError ? friendly(e) : "I couldn't read those moves.";
       return false;
     }
     if (moves.length > MAX_MOVES) {
@@ -427,13 +483,16 @@ export class LettersPanel {
     this.seqFwd.disabled = this.busy || this.pos >= total;
     this.seqPlay.disabled = this.busy || total === 0;
     const m = this.seq[this.pos];
-    if (total === 0) this.seqWords.textContent = "";
-    else if (this.pos === 0 && m)
-      this.seqWords.textContent = `Next (move 1 of ${String(total)}): ${moveWords(m)}`;
-    else if (m)
-      this.seqWords.textContent = `Done ${String(this.pos)} of ${String(total)}. Next: ${moveWords(m)}`;
+    let words: string;
+    if (total === 0)
+      words = this.cleared
+        ? "The sequence was cleared because you practised a turn. Press Show me to load it again."
+        : "";
+    else if (this.pos === 0 && m) words = `Next (move 1 of ${String(total)}): ${moveWords(m)}`;
+    else if (m) words = `Done ${String(this.pos)} of ${String(total)}. Next: ${moveWords(m)}`;
     else
-      this.seqWords.textContent = `All ${String(total)} moves done. Press Back to go through them again, or choose another sequence.`;
+      words = `All ${String(total)} moves done. Press Step back to go through them again, or choose another sequence.`;
+    if (this.seqWords.textContent !== words) this.seqWords.textContent = words;
   }
 
   /** For tests. */

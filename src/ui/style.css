@@ -1232,6 +1232,17 @@ select:focus-visible {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+.letters-error,
+.letters-words,
+.letters-note,
+.letters-feedback {
+  overflow-wrap: anywhere;
+}
+@media (max-height: 500px) {
+  .letters-stage {
+    position: static;
+  }
+}
 .letters-error {
   margin: 0 0 6px;
   min-height: 1.4em;

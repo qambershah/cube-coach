@@ -1116,6 +1116,15 @@ test("letters tutorial: faces, turns, a quiz and a pasted sequence; accessible a
   await panel.getByLabel("Moves").fill("F Q");
   await panel.getByRole("button", { name: "Show me" }).click();
   await expect(panel.locator(".letters-error")).toContainText('couldn\'t read "Q"');
+  // a very long word with no spaces must not push the page sideways, and long pastes are not cut short
+  await panel.getByLabel("Moves").fill("R".repeat(600));
+  await panel.getByRole("button", { name: "Show me" }).click();
+  await expect(panel.locator(".letters-error")).toContainText("Put a space between moves");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
   // quiz: answer something and get feedback
   await panel.getByRole("group", { name: "Which face?" }).getByRole("button").first().click();
   await panel.getByRole("group", { name: "Which way?" }).getByRole("button").first().click();
