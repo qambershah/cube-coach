@@ -203,7 +203,9 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap; /* a wide font or a big count wraps instead of pushing the page sideways */
+  min-width: 0;
+  gap: 2px 6px;
   padding: 10px;
   border: 3px solid transparent;
   border-radius: 10px;
@@ -501,6 +503,32 @@ select:focus-visible {
   border-radius: 12px;
   padding: 12px;
   margin-bottom: 12px;
+}
+/* The scan takes the whole screen, so the picture and the Capture button fit without scrolling. */
+.scan:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  padding: 12px 16px 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.scan:not([hidden]) .scan-frame {
+  flex: none;
+  width: min(100%, 520px, calc((100dvh - 330px) * var(--rn, 1.3333)));
+  min-width: 160px;
+}
+.scan .guide-controls {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 8px 0 max(10px, env(safe-area-inset-bottom));
+  background: var(--bg);
 }
 .scan-title {
   margin: 0 0 6px;
@@ -895,16 +923,25 @@ select:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0 0 8px;
 }
 .compare-fig {
   margin: 0;
-  flex: 1 1 0;
-  max-width: 240px;
+  flex: 1 1 84px;
+  max-width: 220px;
+  padding: 4px;
+  border: 2px solid transparent;
+  border-radius: 8px;
   text-align: center;
   font-size: 0.82rem;
   color: var(--muted);
+}
+.compare-fig.now {
+  border-color: var(--fg);
+  color: var(--fg);
+  font-weight: 600;
 }
 .compare-arrow {
   font-size: 1.4rem;
@@ -1023,4 +1060,37 @@ select:focus-visible {
 }
 .guide-undo[hidden] {
   display: none;
+}
+
+/* ---- phones: keep the cube, the next move and the buttons close together ---- */
+@media (max-width: 599px) {
+  .layout {
+    gap: 10px;
+    padding: 10px;
+  }
+  .stage,
+  .entry,
+  .status,
+  .guide {
+    padding: 10px;
+  }
+  .scene {
+    --size: 104px;
+    height: 190px;
+  }
+  .roadmap {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .roadmap li {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+@media (max-height: 500px) {
+  .scan:not([hidden]) .scan-frame {
+    width: min(100%, 520px, calc((100dvh - 235px) * var(--rn, 1.3333)));
+  }
 }

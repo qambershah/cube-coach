@@ -74,6 +74,11 @@ export class ScanPanel {
   ) {
     this.root.hidden = true;
     this.root.setAttribute("aria-label", "Camera scan");
+    this.root.setAttribute("role", "dialog");
+    this.root.setAttribute("aria-modal", "true");
+    this.onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") this.close();
+    };
     this.video.setAttribute("playsinline", "");
     this.video.muted = true;
     this.video.autoplay = true;
@@ -137,6 +142,8 @@ export class ScanPanel {
     this.session = new ScanSession(n);
     this.buildOverlay(n);
     this.root.hidden = false;
+    this.lockPage();
+    document.addEventListener("keydown", this.onKey);
     this.message.textContent = "Starting the camera…";
     this.capture.disabled = true;
     this.refresh();
@@ -179,7 +186,31 @@ export class ScanPanel {
     this.stopStream();
     this.session = null;
     this.root.hidden = true;
+    this.unlockPage();
+    document.removeEventListener("keydown", this.onKey);
     if (notify && wasOpen) this.onClose();
+  }
+
+  /** The scan fills the screen, so the page behind it must not be reachable by keyboard or screen reader. */
+  private locked: Element[] = [];
+  /** On the document, so Escape works wherever focus is while the scan is open. */
+  private readonly onKey: (e: KeyboardEvent) => void;
+  private lockPage(): void {
+    this.unlockPage();
+    let node: Element | null = this.root;
+    while (node.parentElement) {
+      for (const sib of node.parentElement.children) {
+        if (sib !== node && !sib.hasAttribute("inert") && sib.tagName !== "SCRIPT") {
+          sib.setAttribute("inert", "");
+          this.locked.push(sib);
+        }
+      }
+      node = node.parentElement;
+    }
+  }
+  private unlockPage(): void {
+    for (const e of this.locked) e.removeAttribute("inert");
+    this.locked = [];
   }
 
   private stopStream(): void {
@@ -202,6 +233,7 @@ export class ScanPanel {
     if (!w || !h) return;
     const r = defaultRegion(w, h);
     this.frame.style.setProperty("--ratio", `${String(w)} / ${String(h)}`);
+    this.frame.style.setProperty("--rn", (w / h).toFixed(4));
     this.overlay.style.left = `${String((r.x / w) * 100)}%`;
     this.overlay.style.top = `${String((r.y / h) * 100)}%`;
     this.overlay.style.width = `${String((r.size / w) * 100)}%`;

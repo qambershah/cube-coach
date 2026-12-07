@@ -661,7 +661,14 @@ test("changing the cube size during a scan closes it; no stale cube is applied",
   await page.goto("/");
   await page.getByRole("button", { name: "Scan with camera" }).click();
   await expect(page.locator(".scan")).toBeVisible();
-  await page.selectOption("#size", "5");
+  // The scan covers the page (and the page behind it is inert), so a person can't do this; the app must
+  // still cope if the size changes some other way.
+  await page.evaluate(() => {
+    const size = document.querySelector<HTMLSelectElement>("#size");
+    if (!size) throw new Error("no size select");
+    size.value = "5";
+    size.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   await expect(page.locator(".scan")).toBeHidden();
   await expect(page.locator("button.sticker")).toHaveCount(150);
 });
@@ -836,7 +843,10 @@ test("timer: switching to Learn mid-run discards the run; Space works right afte
   await page.goto("/");
   await page.getByRole("button", { name: "Scan with camera" }).click();
   await expect(page.locator(".scan")).toBeVisible();
-  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  // The scan covers the page, so the tab is out of reach; clicking it by script still closes the camera.
+  await page.getByRole("button", { name: "Timer", exact: true }).evaluate((b: HTMLElement) => {
+    b.click();
+  });
   await expect(page.locator(".scan")).toBeHidden(); // leaving Learn closes the camera
   // Space works straight away (focus is on the timer)
   await page.keyboard.down("Space");
@@ -930,7 +940,9 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
   await page.goto("/");
   await page.getByRole("button", { name: "Try an example" }).click();
   const guide = page.locator(".guide");
-  await expect(guide.locator(".compare-fig")).toHaveCount(2);
+  // This move, then (for steps of several moves) the cube after it, then after the whole step.
+  const figCount = await guide.locator(".compare-fig").count();
+  expect(figCount).toBe((await guide.locator(".mv").count()) === 1 ? 2 : 3);
   await expect(guide.locator(".roadmap li")).toHaveCount(7);
   await expect(guide.locator(".roadmap [aria-current='step']")).toHaveCount(1);
   // The arrow is drawn on the "now" picture only, and is really visible (has size on screen).
@@ -938,7 +950,7 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
   await expect(arrow).toBeVisible();
   const box = await arrow.boundingBox();
   expect(box?.width ?? 0).toBeGreaterThan(4);
-  await expect(guide.locator(".compare-fig").nth(1).locator(".arrow")).toHaveCount(0);
+  await expect(guide.locator(".compare-fig").last().locator(".arrow")).toHaveCount(0);
   await guide.screenshot({ path: "test-results/coach-guide.png" });
   // Disabled buttons say why.
   await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveAttribute(
@@ -1036,4 +1048,23 @@ test("a refresh in the middle of a guided solve keeps your cube, even after the 
   await page.reload();
   expect(await stickers()).toBe(real);
   expect(problems).toEqual([]);
+});
+
+test("scan fills the screen: Capture is on screen without scrolling, and the page behind is unreachable", async ({
+  page,
+}) => {
+  await useCanvasCamera(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Scan with camera" }).click();
+  const capture = page.getByRole("button", { name: "Capture this side" });
+  await expect(capture).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeInViewport();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  // Behind the scan nothing can be focused or read.
+  expect(await page.locator("[inert]").count()).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".scan")).toBeHidden();
+  expect(await page.locator("[inert]").count()).toBe(0);
+  await expect(page.getByRole("button", { name: "Scan with camera" })).toBeFocused();
 });

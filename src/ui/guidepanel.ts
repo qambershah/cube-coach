@@ -52,6 +52,8 @@ export class GuidePanel {
   };
   /** The cube after the whole step (never changes while the step is shown). */
   private after: Cube | null = null;
+  /** The cube before each move of the step (states[i] is what you should see just before move i+1). */
+  private states: Cube[] = [];
   /** After "Previous step": how to undo the step on the real cube. */
   private undoEl: HTMLElement | null = null;
 
@@ -110,6 +112,14 @@ export class GuidePanel {
     this.view = viewOf(this.step);
     this.words = usable ? wordsFor(cube, this.view.moves) : { lines: [], faceColours: [] };
     this.after = usable && this.view.moves.length > 0 ? applyAll(cube, this.view.moves) : null;
+    this.states = [];
+    if (usable) {
+      let c = cube;
+      for (const m of this.view.moves) {
+        this.states.push(c);
+        c = apply(c, m);
+      }
+    }
     this.build();
   }
 
@@ -267,11 +277,7 @@ export class GuidePanel {
     this.root.append(heading);
     if (hadFocus) heading.focus();
     if (v.kind !== "solved") {
-      this.root.append(
-        this.roadmap(v.stage),
-        el("p", "guide-goal", `Goal: ${STAGE_GOALS[v.stage - 1] ?? ""}`),
-        el("p", "guide-intro", v.intro),
-      );
+      this.root.append(this.roadmap(v.stage));
     }
     this.root.append(el("p", "guide-tip", v.tip));
     this.root.append(this.undoNote());
@@ -300,15 +306,6 @@ export class GuidePanel {
     this.nextEl = el("p", "guide-next");
     this.movesEl = el("p", "guide-moves");
     this.root.append(this.compareEl, this.nextEl, this.movesEl);
-
-    const details = el("details", "guide-details");
-    details.append(el("summary", undefined, "Words instead of letters"));
-    const list = el("ol");
-    for (const line of this.words.lines) list.append(el("li", undefined, line));
-    details.append(list);
-    this.root.append(details);
-    if (v.why) this.root.append(this.note("Why this works", v.why));
-    if (v.maths) this.root.append(this.note("A bit of maths", v.maths));
 
     const row = el("div", "guide-controls");
     const mk = (key: string, label: string, onClick: () => void): HTMLButtonElement => {
@@ -361,10 +358,23 @@ export class GuidePanel {
     });
     this.buttons["done"] = done;
     this.root.append(done);
+    // Explanations come after the action, in the same order on screen and for the keyboard.
+    this.root.append(
+      el("p", "guide-goal", `Goal: ${STAGE_GOALS[v.stage - 1] ?? ""}`),
+      el("p", "guide-intro", v.intro),
+    );
+    const details = el("details", "guide-details");
+    details.append(el("summary", undefined, "Words instead of letters"));
+    const list = el("ol");
+    for (const line of this.words.lines) list.append(el("li", undefined, line));
+    details.append(list);
+    this.root.append(details);
+    if (v.why) this.root.append(this.note("Why this works", v.why));
+    if (v.maths) this.root.append(this.note("A bit of maths", v.maths));
     this.refresh();
   }
 
-  /** "Now" with an arrow on the face about to turn, beside "after this step". */
+  /** The move you are on (arrow on the face to turn), the cube after it, and after the whole step. */
   private drawCompare(): void {
     const { cube, display, view, after } = this;
     if (!cube || !display || !after || view.moves.length === 0) {
@@ -372,25 +382,44 @@ export class GuidePanel {
       this.nextEl.textContent = "";
       return;
     }
-    const move = view.moves[this.idx];
-    const arrow = arrowFor(move);
-    const fig = (cap: string, pic: SVGSVGElement): HTMLElement => {
-      const f = el("figure", "compare-fig");
+    const total = view.moves.length;
+    const many = total > 1;
+    const fig = (cap: string, pic: SVGSVGElement, now: boolean): HTMLElement => {
+      const f = el("figure", now ? "compare-fig now" : "compare-fig");
+      if (now) f.setAttribute("aria-current", "step");
       f.append(pic, el("figcaption", undefined, cap));
       return f;
     };
-    this.compareEl.replaceChildren(
-      fig(
-        "Now",
-        miniNet(
-          display,
-          arrow ? "Your cube now, with an arrow on the face to turn next" : "Your cube now",
-          arrow,
-        ),
-      ),
-      this.arrowSpan(),
-      fig("After this step", miniNet(after, "Your cube after finishing this step", null)),
-    );
+    // A small fixed window, however long the step is: the move you are on (with its arrow), what the
+    // cube looks like right after it, and where the whole step ends up.
+    const parts: HTMLElement[] = [];
+    const at = this.idx;
+    if (at < total) {
+      const arrow = arrowFor(view.moves[at]);
+      const cap = many ? `Move ${String(at + 1)} of ${String(total)}` : "Now";
+      const label = `${many ? `Before move ${String(at + 1)}` : "Your cube now"}${arrow ? ", with an arrow on the face to turn" : ""}`;
+      parts.push(fig(cap, miniNet(display, label, arrow), true));
+      if (at + 1 < total) {
+        const mid = this.states[at + 1] ?? after;
+        parts.push(
+          this.arrowSpan(),
+          fig(
+            `After move ${String(at + 1)}`,
+            miniNet(mid, `Your cube after move ${String(at + 1)}`, null),
+            false,
+          ),
+        );
+      }
+      parts.push(
+        this.arrowSpan(),
+        fig("After this step", miniNet(after, "Your cube after finishing this step", null), false),
+      );
+    } else {
+      parts.push(
+        fig("After this step", miniNet(after, "Your cube after finishing this step", null), true),
+      );
+    }
+    this.compareEl.replaceChildren(...parts);
     const line = this.words.lines[this.idx];
     this.nextEl.textContent = line
       ? `Next move: ${line}`
@@ -428,6 +457,7 @@ export class GuidePanel {
   private roadmap(stage: number): HTMLElement {
     const list = el("ol", "roadmap");
     list.setAttribute("aria-label", "Roadmap: the seven steps");
+    list.tabIndex = 0; // scrolls sideways on a phone, so the keyboard needs to reach it
     STAGE_TITLES.forEach((title, i) => {
       const li = el("li");
       const state = i + 1 < stage ? "done" : i + 1 === stage ? "now" : "todo";
