@@ -502,6 +502,32 @@ select:focus-visible {
   padding: 12px;
   margin-bottom: 12px;
 }
+/* The scan takes the whole screen, so the picture and the Capture button fit without scrolling. */
+.scan:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  padding: 12px 16px 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.scan:not([hidden]) .scan-frame {
+  flex: none;
+  width: min(100%, 520px, calc((100dvh - 330px) * var(--rn, 1.3333)));
+  min-width: 160px;
+}
+.scan .guide-controls {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 8px 0 max(10px, env(safe-area-inset-bottom));
+  background: var(--bg);
+}
 .scan-title {
   margin: 0 0 6px;
   font-size: 1.05rem;
@@ -901,7 +927,7 @@ select:focus-visible {
 }
 .compare-fig {
   margin: 0;
-  flex: 1 1 130px;
+  flex: 1 1 84px;
   max-width: 220px;
   padding: 4px;
   border: 2px solid transparent;
@@ -1032,4 +1058,64 @@ select:focus-visible {
 }
 .guide-undo[hidden] {
   display: none;
+}
+
+/* ---- phones: keep the cube, the next move and the buttons close together ---- */
+@media (max-width: 599px) {
+  .layout {
+    gap: 10px;
+    padding: 10px;
+  }
+  .stage,
+  .entry,
+  .status,
+  .guide {
+    padding: 10px;
+  }
+  .scene {
+    --size: 104px;
+    height: 190px;
+  }
+  .roadmap {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .roadmap li {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* On a phone the action comes first and the explanations follow (the reading order is unchanged). */
+  .guide {
+    display: flex;
+    flex-direction: column;
+  }
+  .guide > * {
+    order: 20;
+  }
+  .guide > .guide-title,
+  .guide > .roadmap {
+    order: 1;
+  }
+  .guide > .guide-undo {
+    order: 2;
+  }
+  .guide > .guide-hold,
+  .guide > .guide-warning {
+    order: 3;
+  }
+  .guide > .guide-compare {
+    order: 4;
+  }
+  .guide > .guide-next,
+  .guide > .guide-moves {
+    order: 5;
+  }
+  .guide > .guide-controls {
+    order: 6;
+  }
+  .guide > .guide-hint,
+  .guide > .action.primary {
+    order: 7;
+  }
 }

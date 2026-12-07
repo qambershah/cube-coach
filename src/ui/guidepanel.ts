@@ -457,6 +457,7 @@ export class GuidePanel {
   private roadmap(stage: number): HTMLElement {
     const list = el("ol", "roadmap");
     list.setAttribute("aria-label", "Roadmap: the seven steps");
+    list.tabIndex = 0; // scrolls sideways on a phone, so the keyboard needs to reach it
     STAGE_TITLES.forEach((title, i) => {
       const li = el("li");
       const state = i + 1 < stage ? "done" : i + 1 === stage ? "now" : "todo";
