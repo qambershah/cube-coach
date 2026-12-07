@@ -973,7 +973,7 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
     "What the cube looks like at the start",
     "The plan",
     "What it disturbs",
-    "Afterwards",
+    "The result",
   ]);
   await guide.getByText("A bit of maths").click();
   await guide.getByText("Why this works").click();

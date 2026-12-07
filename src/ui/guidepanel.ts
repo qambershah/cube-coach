@@ -477,7 +477,7 @@ export class GuidePanel {
     section("What the cube looks like at the start", s.situation);
     section("The plan", s.plan);
     section("What it disturbs", s.cost);
-    section("Afterwards", s.result);
+    section("The result", s.result);
     this.root.append(box);
   }
 
