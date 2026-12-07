@@ -10,6 +10,7 @@ import {
 import { el } from "./dom.js";
 import type { Store } from "./store.js";
 import { LoopPreview } from "./looppreview.js";
+import { strategyFor } from "./strategy.js";
 import { arrowFor, miniNet } from "./mininet.js";
 import { colourName } from "./palette.js";
 import { groupSizes, holdLine, inverseMoves, wordsFor } from "./words.js";
@@ -389,6 +390,7 @@ export class GuidePanel {
     for (const line of this.words.lines) list.append(el("li", undefined, line));
     details.append(list);
     this.root.append(details);
+    this.strategyNote();
     if (v.why) this.root.append(this.note("Why this works", v.why));
     if (v.maths) this.root.append(this.note("A bit of maths", v.maths));
     this.refresh();
@@ -457,6 +459,26 @@ export class GuidePanel {
     this.nextEl.textContent = line
       ? `Next move: ${line}`
       : "All moves done. Press the next step button when your cube matches.";
+  }
+
+  /** A drop-down walk-through of the reasoning for this step, worked out from the cube (closed until asked for). */
+  private strategyNote(): void {
+    const { cube, step } = this;
+    const s = cube ? strategyFor(cube, step) : null;
+    if (!s) return;
+    const box = el("details", "guide-note guide-strategy");
+    box.append(el("summary", undefined, "Strategy: why these moves?"));
+    const section = (title: string, lines: readonly string[]): void => {
+      const h = el("h3", "strategy-h", title);
+      box.append(h);
+      for (const line of lines) box.append(el("p", undefined, line));
+    };
+    section("Think first", [s.question]);
+    section("What the cube looks like at the start", s.situation);
+    section("The plan", s.plan);
+    section("What it disturbs", s.cost);
+    section("Afterwards", s.result);
+    this.root.append(box);
   }
 
   private undoNote(): HTMLElement {

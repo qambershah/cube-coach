@@ -123,6 +123,8 @@ describe("guide panel", () => {
     expect(panel.root.querySelector(".guide-next")?.textContent).toMatch(/All moves done/);
     expect(panel.root.querySelectorAll(".roadmap li")).toHaveLength(7);
     expect(panel.root.querySelectorAll('.roadmap [aria-current="step"]')).toHaveLength(1);
+    expect(panel.root.textContent).toMatch(/Strategy: why these moves\?/);
+    expect(panel.root.querySelector<HTMLDetailsElement>(".guide-strategy")?.open).toBe(false);
     expect(panel.root.textContent).toMatch(/Why this works/);
     expect(panel.root.textContent).toMatch(/A bit of maths/);
   });
