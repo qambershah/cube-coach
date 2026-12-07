@@ -930,8 +930,7 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
   await page.goto("/");
   await page.getByRole("button", { name: "Try an example" }).click();
   const guide = page.locator(".guide");
-  const moveCount = await guide.locator(".mv").count();
-  await expect(guide.locator(".compare-fig")).toHaveCount(moveCount + 1);
+  await expect(guide.locator(".compare-fig")).toHaveCount(3);
   await expect(guide.locator(".roadmap li")).toHaveCount(7);
   await expect(guide.locator(".roadmap [aria-current='step']")).toHaveCount(1);
   // The arrow is drawn on the "now" picture only, and is really visible (has size on screen).
