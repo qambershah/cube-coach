@@ -9,6 +9,7 @@ import {
 } from "../core/index.js";
 import { el } from "./dom.js";
 import type { Store } from "./store.js";
+import { LoopPreview } from "./looppreview.js";
 import { arrowFor, miniNet } from "./mininet.js";
 import { colourName } from "./palette.js";
 import { groupSizes, holdLine, inverseMoves, wordsFor } from "./words.js";
@@ -54,6 +55,8 @@ export class GuidePanel {
   private after: Cube | null = null;
   /** The cube before each move of the step (states[i] is what you should see just before move i+1). */
   private states: Cube[] = [];
+  /** Which move the looping preview is showing, so it isn't restarted for no reason. */
+  private loopKey = "";
   /** After "Previous step": how to undo the step on the real cube. */
   private undoEl: HTMLElement | null = null;
 
@@ -67,6 +70,7 @@ export class GuidePanel {
     private readonly store: Store,
     private readonly player: Player,
     private readonly onVisual: () => void,
+    private readonly loop: LoopPreview = new LoopPreview(),
   ) {
     this.root.setAttribute("aria-label", "Step-by-step guidance");
     this.root.hidden = true;
@@ -113,6 +117,7 @@ export class GuidePanel {
     this.words = usable ? wordsFor(cube, this.view.moves) : { lines: [], faceColours: [] };
     this.after = usable && this.view.moves.length > 0 ? applyAll(cube, this.view.moves) : null;
     this.states = [];
+    this.loopKey = "";
     if (usable) {
       let c = cube;
       for (const m of this.view.moves) {
@@ -269,6 +274,7 @@ export class GuidePanel {
     this.root.hidden = v.kind === "none";
     for (const child of [...this.root.children]) if (child !== this.live) child.remove();
     this.buttons = {};
+    this.loop.clear();
     if (v.kind === "none") return;
 
     const heading = el("h2", "guide-title", v.title);
@@ -303,9 +309,16 @@ export class GuidePanel {
         ),
       );
     this.compareEl = el("div", "guide-compare");
+    this.loopKey = "";
+    this.root.append(this.loop.root);
+    // The flat pictures stay as a plain alternative (open on wide screens, tucked away on phones).
+    const flat = el("details", "guide-flat");
+    flat.open = !(typeof matchMedia === "function" && matchMedia("(max-width: 599px)").matches);
+    flat.append(el("summary", undefined, "Flat pictures: before and after"), this.compareEl);
+    this.root.append(flat);
     this.nextEl = el("p", "guide-next");
     this.movesEl = el("p", "guide-moves");
-    this.root.append(this.compareEl, this.nextEl, this.movesEl);
+    this.root.append(this.nextEl, this.movesEl);
 
     const row = el("div", "guide-controls");
     const mk = (key: string, label: string, onClick: () => void): HTMLButtonElement => {
@@ -378,12 +391,25 @@ export class GuidePanel {
   private drawCompare(): void {
     const { cube, display, view, after } = this;
     if (!cube || !display || !after || view.moves.length === 0) {
+      this.loop.clear();
       this.compareEl.replaceChildren();
       this.nextEl.textContent = "";
       return;
     }
     const total = view.moves.length;
     const many = total > 1;
+    const move = view.moves[this.idx];
+    if (move) {
+      const key = `${String(this.idx)}:${String(this.ms())}`;
+      if (key !== this.loopKey) {
+        this.loopKey = key;
+        const cap = many ? `Move ${String(this.idx + 1)} of ${String(total)}` : "This move";
+        this.loop.show(display, move, this.states[this.idx + 1] ?? after, cap, this.ms());
+      }
+    } else {
+      this.loopKey = "";
+      this.loop.clear();
+    }
     const fig = (cap: string, pic: SVGSVGElement, now: boolean): HTMLElement => {
       const f = el("figure", now ? "compare-fig now" : "compare-fig");
       if (now) f.setAttribute("aria-current", "step");

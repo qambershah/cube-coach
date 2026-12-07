@@ -344,7 +344,7 @@ test("Play all can be paused; focus moves to the new step after 'next step'", as
   expect(total).toBeGreaterThanOrEqual(2);
   await page.selectOption('select[aria-label="Animation speed"]', "0");
   await page.getByRole("button", { name: "Play all" }).click();
-  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(page.getByRole("button", { name: "Play all" })).toBeEnabled({ timeout: 15_000 });
   const done = await page.locator('.mv[data-state="done"]').count();
   expect(done).toBeGreaterThanOrEqual(1);
@@ -940,6 +940,14 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
   await page.goto("/");
   await page.getByRole("button", { name: "Try an example" }).click();
   const guide = page.locator(".guide");
+  // The looping 3D preview: a small cube with its own Pause/Play (reduced motion: starts paused).
+  await expect(guide.locator(".loop .tile")).toHaveCount(54);
+  await expect(guide.getByRole("button", { name: "Play preview" })).toBeVisible();
+  await guide.getByRole("button", { name: "Play preview" }).click();
+  await expect(guide.getByRole("button", { name: "Pause preview" })).toBeVisible();
+  // The flat pictures are tucked away on phones; open them.
+  if (!(await guide.locator(".guide-flat").evaluate((d: HTMLDetailsElement) => d.open)))
+    await guide.getByText("Flat pictures: before and after").click();
   // This move, then (for steps of several moves) the cube after it, then after the whole step.
   const figCount = await guide.locator(".compare-fig").count();
   expect(figCount).toBe((await guide.locator(".mv").count()) === 1 ? 2 : 3);
