@@ -604,6 +604,7 @@ select:focus-visible {
 /* ---- modes + timer ---- */
 .modes {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 10px 16px 0;
 }
@@ -1152,4 +1153,125 @@ select:focus-visible {
   .scan:not([hidden]) .scan-frame {
     width: min(100%, 520px, calc((100dvh - 235px) * var(--rn, 1.3333)));
   }
+}
+
+/* ---- letters tutorial ---- */
+.letters[hidden] {
+  display: none;
+}
+.letters {
+  grid-column: 1 / -1;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.letters-title {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+.letters-h {
+  margin: 16px 0 6px;
+  font-size: 1rem;
+}
+.letters-stage {
+  display: flex;
+  justify-content: center;
+  position: sticky; /* the cube stays in view while you use the controls below it */
+  top: 0;
+  z-index: 3;
+  background: var(--card);
+  padding: 4px 0;
+}
+.letters .scene {
+  --size: 84px;
+  height: 140px;
+}
+.letters-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.letters-row[hidden] {
+  display: none;
+}
+.letters-face[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.letters-note,
+.letters-feedback,
+.letters-words,
+.letters-quiz-q {
+  margin: 4px 0 8px;
+  min-height: 1.4em;
+}
+.letters-quiz-q {
+  font-weight: 600;
+}
+.letters-label {
+  display: block;
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.letters-input {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  margin-top: 4px;
+  min-height: 44px;
+  padding: 8px 10px;
+  font:
+    1rem ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.letters-error,
+.letters-words,
+.letters-note,
+.letters-feedback {
+  overflow-wrap: anywhere;
+}
+@media (max-height: 500px) {
+  .letters-stage {
+    position: static;
+  }
+}
+.letters-error {
+  margin: 0 0 6px;
+  min-height: 1.4em;
+  color: var(--bad);
+  font-weight: 600;
+}
+.letters-chips {
+  margin: 0 0 6px;
+  line-height: 2.3;
+}
+.letters-chip {
+  display: inline-block;
+  min-width: 2.4em;
+  padding: 2px 8px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font:
+    0.95rem ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: var(--muted);
+}
+.letters-chip[data-state="done"] {
+  background: var(--line);
+}
+.letters-chip[data-state="next"] {
+  border: 2px solid var(--fg);
+  color: var(--fg);
+  font-weight: 700;
 }

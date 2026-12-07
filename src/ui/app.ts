@@ -1,5 +1,6 @@
 import { el } from "./dom.js";
 import { CubeView } from "./cubeview.js";
+import { LettersPanel } from "./letterspanel.js";
 import { analyse } from "./messages.js";
 import { NetView } from "./net.js";
 import { COLOURS } from "./palette.js";
@@ -52,6 +53,7 @@ export function mountApp(
     { id: "learn", label: "Learn" },
     { id: "timer", label: "Timer" },
     { id: "challenge", label: "Challenge" },
+    { id: "letters", label: "Letters" },
   ].map((m) => {
     const b = el("button", "tab", m.label);
     b.type = "button";
@@ -167,8 +169,9 @@ export function mountApp(
   });
   const timer = new TimerPanel(timerOptions);
   const challenge = new ChallengePanel(challengeOptions);
+  const letters = new LettersPanel();
   const main = el("main", "layout");
-  main.append(stage, guide.root, entry, status, timer.root, challenge.root);
+  main.append(stage, guide.root, entry, status, timer.root, challenge.root, letters.root);
   const learnParts = [stage, entry, status];
   const setMode = (mode: string): void => {
     const learn = mode === "learn";
@@ -180,6 +183,7 @@ export function mountApp(
     if (!learn && scan.isOpen) scan.close(); // never leave the camera on behind the timer
     timer.visible = mode === "timer";
     challenge.visible = mode === "challenge";
+    letters.visible = mode === "letters";
     for (const b of modeButtons) b.setAttribute("aria-pressed", String(b.dataset["mode"] === mode));
   };
   for (const b of modeButtons) {

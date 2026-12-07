@@ -1084,3 +1084,60 @@ test("scan fills the screen: Capture is on screen without scrolling, and the pag
   expect(await page.locator("[inert]").count()).toBe(0);
   await expect(page.getByRole("button", { name: "Scan with camera" })).toBeFocused();
 });
+
+test("letters tutorial: faces, turns, a quiz and a pasted sequence; accessible and no sideways scroll", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Letters", exact: true }).click();
+  const panel = page.locator(".letters");
+  await expect(panel).toBeVisible();
+  await expect(page.locator(".guide")).toBeHidden();
+  await expect(panel.locator(".tile")).toHaveCount(54);
+  // faces: picking one outlines its nine stickers
+  await panel.getByRole("button", { name: /^F\s+Front/ }).click();
+  await expect(panel.locator(".tile.focus")).toHaveCount(9);
+  // turns: the note explains in words, and the cube really turns
+  await panel.getByRole("button", { name: /^F'\s+anticlockwise/ }).click();
+  await expect(panel.locator(".letters-note")).toContainText("turn the front face");
+  await expect(panel.locator(".letters-note")).toContainText("anticlockwise");
+  // sequence: step through the user's kind of scramble, forwards and back
+  await panel.getByLabel("Moves").fill("F L' B' L D2");
+  await panel.getByRole("button", { name: "Show me" }).click();
+  await expect(panel.locator(".letters-chip")).toHaveCount(5);
+  await panel.getByRole("button", { name: "Step forward" }).click();
+  await expect(panel.locator(".letters-words")).toContainText("Done 1 of 5");
+  await panel.getByRole("button", { name: "Step back" }).click();
+  await expect(panel.locator(".letters-words")).toContainText("Next (move 1 of 5)");
+  // bad input is explained, not swallowed
+  await panel.getByLabel("Moves").fill("F Q");
+  await panel.getByRole("button", { name: "Show me" }).click();
+  await expect(panel.locator(".letters-error")).toContainText('couldn\'t read "Q"');
+  // a very long word with no spaces must not push the page sideways, and long pastes are not cut short
+  await panel.getByLabel("Moves").fill("R".repeat(600));
+  await panel.getByRole("button", { name: "Show me" }).click();
+  await expect(panel.locator(".letters-error")).toContainText("Put a space between moves");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  // quiz: answer something and get feedback
+  await panel.getByRole("group", { name: "Which face?" }).getByRole("button").first().click();
+  await panel.getByRole("group", { name: "Which way?" }).getByRole("button").first().click();
+  await expect(panel.locator(".letters-feedback")).toContainText(/Correct|Not quite/);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  }
+  await page.screenshot({ path: "test-results/letters.png", fullPage: true });
+  expect(problems).toEqual([]);
+});
