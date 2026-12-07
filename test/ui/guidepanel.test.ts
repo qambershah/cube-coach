@@ -76,6 +76,30 @@ describe("guide panel", () => {
     expect(player.log.filter((l) => l.startsWith("anim")).length).toBeGreaterThanOrEqual(total + 2);
     expect(btn(panel.root, /Next move/).disabled).toBe(true);
   });
+  it("keeps the keyboard focus on Next move while a move plays", async () => {
+    const { panel } = setup(exampleState(initialState(3), 4).cube);
+    document.body.append(panel.root);
+    const next = btn(panel.root, /Next move/);
+    next.focus();
+    next.click();
+    await flush();
+    expect(document.activeElement).toBe(btn(panel.root, /Next move/));
+    panel.root.remove();
+  });
+  it("loops a 3D preview of the move you are on, and follows you from move to move", async () => {
+    const { panel } = setup(exampleState(initialState(3), 4).cube);
+    const loop = panel.root.querySelector<HTMLElement>(".loop");
+    expect(loop?.hidden).toBe(false);
+    const cap = (): string | null | undefined => loop?.querySelector(".loop-caption")?.textContent;
+    expect(cap()).toMatch(/^Move 1 of /);
+    btn(panel.root, /Next move/).click();
+    await flush();
+    expect(cap()).toMatch(/^Move 2 of /);
+    btn(panel.root, /Play all/).click();
+    await flush();
+    await flush();
+    expect(loop?.hidden).toBe(true); // all moves played: nothing left to demonstrate
+  });
   it("shows the cube now (with an arrow) beside the cube after the step, and updates as moves are played", async () => {
     const { panel } = setup(exampleState(initialState(3), 4).cube);
     const figs = (): NodeListOf<Element> => panel.root.querySelectorAll(".compare-fig");

@@ -1062,6 +1062,47 @@ select:focus-visible {
   display: none;
 }
 
+/* ---- looping 3D preview ---- */
+.loop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+.loop[hidden] {
+  display: none;
+}
+.loop-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.loop .scene {
+  --size: 96px;
+  height: 140px;
+  touch-action: pan-y; /* a swipe down the page still scrolls it */
+}
+.loop-caption {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.loop-toggle {
+  min-height: 36px;
+  padding: 4px 14px;
+  font-size: 0.85rem;
+}
+.guide-flat {
+  margin: 0 0 8px;
+}
+.guide-flat > summary {
+  cursor: pointer;
+  color: var(--muted);
+  min-height: 32px;
+}
+
 /* ---- phones: keep the cube, the next move and the buttons close together ---- */
 @media (max-width: 599px) {
   .layout {
@@ -1086,6 +1127,16 @@ select:focus-visible {
   .roadmap li {
     flex: none;
     white-space: nowrap;
+  }
+  /* The step buttons stay reachable at the bottom of the screen while the picture and words scroll. */
+  .guide .guide-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: 0 -10px 8px;
+    padding: 8px 10px;
+    background: var(--card);
+    border-top: 1px solid var(--line);
   }
 }
 
