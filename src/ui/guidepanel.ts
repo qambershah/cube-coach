@@ -277,11 +277,7 @@ export class GuidePanel {
     this.root.append(heading);
     if (hadFocus) heading.focus();
     if (v.kind !== "solved") {
-      this.root.append(
-        this.roadmap(v.stage),
-        el("p", "guide-goal", `Goal: ${STAGE_GOALS[v.stage - 1] ?? ""}`),
-        el("p", "guide-intro", v.intro),
-      );
+      this.root.append(this.roadmap(v.stage));
     }
     this.root.append(el("p", "guide-tip", v.tip));
     this.root.append(this.undoNote());
@@ -310,15 +306,6 @@ export class GuidePanel {
     this.nextEl = el("p", "guide-next");
     this.movesEl = el("p", "guide-moves");
     this.root.append(this.compareEl, this.nextEl, this.movesEl);
-
-    const details = el("details", "guide-details");
-    details.append(el("summary", undefined, "Words instead of letters"));
-    const list = el("ol");
-    for (const line of this.words.lines) list.append(el("li", undefined, line));
-    details.append(list);
-    this.root.append(details);
-    if (v.why) this.root.append(this.note("Why this works", v.why));
-    if (v.maths) this.root.append(this.note("A bit of maths", v.maths));
 
     const row = el("div", "guide-controls");
     const mk = (key: string, label: string, onClick: () => void): HTMLButtonElement => {
@@ -371,6 +358,19 @@ export class GuidePanel {
     });
     this.buttons["done"] = done;
     this.root.append(done);
+    // Explanations come after the action, in the same order on screen and for the keyboard.
+    this.root.append(
+      el("p", "guide-goal", `Goal: ${STAGE_GOALS[v.stage - 1] ?? ""}`),
+      el("p", "guide-intro", v.intro),
+    );
+    const details = el("details", "guide-details");
+    details.append(el("summary", undefined, "Words instead of letters"));
+    const list = el("ol");
+    for (const line of this.words.lines) list.append(el("li", undefined, line));
+    details.append(list);
+    this.root.append(details);
+    if (v.why) this.root.append(this.note("Why this works", v.why));
+    if (v.maths) this.root.append(this.note("A bit of maths", v.maths));
     this.refresh();
   }
 

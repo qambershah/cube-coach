@@ -1085,37 +1085,10 @@ select:focus-visible {
     flex: none;
     white-space: nowrap;
   }
-  /* On a phone the action comes first and the explanations follow (the reading order is unchanged). */
-  .guide {
-    display: flex;
-    flex-direction: column;
-  }
-  .guide > * {
-    order: 20;
-  }
-  .guide > .guide-title,
-  .guide > .roadmap {
-    order: 1;
-  }
-  .guide > .guide-undo {
-    order: 2;
-  }
-  .guide > .guide-hold,
-  .guide > .guide-warning {
-    order: 3;
-  }
-  .guide > .guide-compare {
-    order: 4;
-  }
-  .guide > .guide-next,
-  .guide > .guide-moves {
-    order: 5;
-  }
-  .guide > .guide-controls {
-    order: 6;
-  }
-  .guide > .guide-hint,
-  .guide > .action.primary {
-    order: 7;
+}
+
+@media (max-height: 500px) {
+  .scan:not([hidden]) .scan-frame {
+    width: min(100%, 520px, calc((100dvh - 170px) * var(--rn, 1.3333)));
   }
 }
