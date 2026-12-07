@@ -76,6 +76,16 @@ describe("guide panel", () => {
     expect(player.log.filter((l) => l.startsWith("anim")).length).toBeGreaterThanOrEqual(total + 2);
     expect(btn(panel.root, /Next move/).disabled).toBe(true);
   });
+  it("keeps the keyboard focus on Next move while a move plays", async () => {
+    const { panel } = setup(exampleState(initialState(3), 4).cube);
+    document.body.append(panel.root);
+    const next = btn(panel.root, /Next move/);
+    next.focus();
+    next.click();
+    await flush();
+    expect(document.activeElement).toBe(btn(panel.root, /Next move/));
+    panel.root.remove();
+  });
   it("loops a 3D preview of the move you are on, and follows you from move to move", async () => {
     const { panel } = setup(exampleState(initialState(3), 4).cube);
     const loop = panel.root.querySelector<HTMLElement>(".loop");

@@ -942,9 +942,9 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
   const guide = page.locator(".guide");
   // The looping 3D preview: a small cube with its own Pause/Play (reduced motion: starts paused).
   await expect(guide.locator(".loop .tile")).toHaveCount(54);
-  await expect(guide.getByRole("button", { name: "Play preview" })).toBeVisible();
-  await guide.getByRole("button", { name: "Play preview" }).click();
-  await expect(guide.getByRole("button", { name: "Pause preview" })).toBeVisible();
+  await expect(guide.getByRole("button", { name: "Play loop" })).toBeVisible();
+  await guide.getByRole("button", { name: "Play loop" }).click();
+  await expect(guide.getByRole("button", { name: "Pause loop" })).toBeVisible();
   // The flat pictures are tucked away on phones; open them.
   if (!(await guide.locator(".guide-flat").evaluate((d: HTMLDetailsElement) => d.open)))
     await guide.getByText("Flat pictures: before and after").click();

@@ -128,6 +128,11 @@ export class GuidePanel {
     this.build();
   }
 
+  /** The preview is something the person chose to play, so it still turns (gently) under reduced motion. */
+  private loopMs(): number {
+    return Math.max(this.ms(), 450);
+  }
+
   private ms(): number {
     if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)
       return 0;
@@ -140,6 +145,8 @@ export class GuidePanel {
     const m = this.view.moves[this.idx];
     if (!m) return false;
     const my = this.token;
+    // Remember before the button is disabled for the turn (a disabled button loses the keyboard focus).
+    const hadFocus = this.buttons["next"] === document.activeElement;
     this.busy = true;
     this.refreshButtons();
     const next = apply(display, m);
@@ -152,7 +159,6 @@ export class GuidePanel {
     this.display = next;
     this.idx++;
     this.busy = false;
-    const hadFocus = this.buttons["next"] === document.activeElement;
     this.refresh();
     this.onVisual();
     const total = this.view.moves.length;
@@ -160,7 +166,7 @@ export class GuidePanel {
     this.announce(
       `Move ${String(this.idx)} of ${String(total)} done: ${last}.${this.idx >= total ? " All moves done. Press the next step button when your cube matches." : ""}`,
     );
-    if (hadFocus && this.idx >= total) this.buttons["done"]?.focus();
+    if (hadFocus) (this.idx >= total ? this.buttons["done"] : this.buttons["next"])?.focus();
     return true;
   }
 
@@ -354,6 +360,7 @@ export class GuidePanel {
     });
     speed.addEventListener("change", () => {
       this.speed = Number(speed.value);
+      this.drawCompare(); // the preview turns at the new speed
     });
     row.append(speed);
     this.root.append(row);
@@ -400,11 +407,11 @@ export class GuidePanel {
     const many = total > 1;
     const move = view.moves[this.idx];
     if (move) {
-      const key = `${String(this.idx)}:${String(this.ms())}`;
+      const key = `${String(this.idx)}:${String(this.loopMs())}`;
       if (key !== this.loopKey) {
         this.loopKey = key;
         const cap = many ? `Move ${String(this.idx + 1)} of ${String(total)}` : "This move";
-        this.loop.show(display, move, this.states[this.idx + 1] ?? after, cap, this.ms());
+        this.loop.show(display, move, this.states[this.idx + 1] ?? after, cap, this.loopMs());
       }
     } else {
       this.loopKey = "";

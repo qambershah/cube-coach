@@ -84,7 +84,7 @@ export class LoopPreview {
   }
 
   private refreshButton(): void {
-    this.toggle.textContent = this.playing ? "Pause preview" : "Play preview";
+    this.toggle.textContent = this.playing ? "Pause loop" : "Play loop";
   }
 
   private refresh(): void {

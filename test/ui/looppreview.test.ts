@@ -54,9 +54,9 @@ describe("LoopPreview", () => {
     const v = fakeView();
     const p = new LoopPreview(v);
     p.show(a, MOVE, b, "x", 450);
-    expect(pauseBtn(p).textContent).toBe("Pause preview");
+    expect(pauseBtn(p).textContent).toBe("Pause loop");
     pauseBtn(p).click();
-    expect(pauseBtn(p).textContent).toBe("Play preview");
+    expect(pauseBtn(p).textContent).toBe("Play loop");
     expect(p.running).toBe(false);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(v.log.some((x) => x.startsWith("animate"))).toBe(false);
@@ -70,7 +70,7 @@ describe("LoopPreview", () => {
     const v = fakeView();
     const p = new LoopPreview(v);
     p.show(a, MOVE, b, "x", 450);
-    expect(pauseBtn(p).textContent).toBe("Play preview");
+    expect(pauseBtn(p).textContent).toBe("Play loop");
     await vi.advanceTimersByTimeAsync(10_000);
     expect(v.log).toEqual(["render"]);
   });
