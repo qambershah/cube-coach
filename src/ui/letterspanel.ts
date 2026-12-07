@@ -63,7 +63,7 @@ export function moveWords(m: Move, n = 3): string {
   const code = format([m], n);
   const face = FACE_SHORT[m.face];
   if (m.lo === 1 && m.hi === n)
-    return `${code}: turn the whole cube ${turnWords(m.turns)}, the way you would turn the ${face} face.`;
+    return `${code}: turn the whole cube ${m.turns === 2 ? "a half turn" : m.turns === 1 ? "a quarter turn clockwise" : "a quarter turn anticlockwise"}, in the same direction as the ${face} face turns when you look straight at it.`;
   if (m.lo === 1 && m.hi === 1)
     return `${code}: turn the ${face} face (the ${colourName(m.face)}-centre face) ${turnWords(m.turns)}.`;
   if (m.lo === 1) {
@@ -86,6 +86,8 @@ export class LettersPanel {
   private token = 0;
   private face = 1;
   private faceOutlined = true;
+  /** Commits the turn that is animating right now (set only while one is). */
+  private inflight: (() => void) | null = null;
   /** The loaded sequence was dropped because a single turn was practised on the shared cube. */
   private cleared = false;
   private readonly note = el("p", "letters-note");
@@ -189,11 +191,16 @@ export class LettersPanel {
   set visible(v: boolean) {
     this.root.hidden = !v;
     if (!v) this.cancel();
-    else this.paint(this.cube);
+    else this.paint(this.cube, this.faceOutlined ? this.face : null);
   }
 
-  /** Stop whatever is animating or playing and show the committed cube again (nothing half-done is kept). */
-  private cancel(): void {
+  /**
+   * Stop whatever is animating or playing and show the committed cube again. With `finish`, a turn that was in
+   * progress counts as done (so pressing a turn button quickly several times adds them up) instead of being undone.
+   */
+  private cancel(finish = false): void {
+    if (finish) this.inflight?.();
+    this.inflight = null;
     this.token++;
     this.busy = false;
     this.paint(this.cube, this.faceOutlined ? this.face : null);
@@ -224,7 +231,7 @@ export class LettersPanel {
   }
 
   private selectFace(f: number, say = true): void {
-    if (say) this.cancel();
+    if (say) this.cancel(true);
     this.face = f;
     this.faceOutlined = true;
     const letter = FACE_LETTERS.charAt(f);
@@ -242,11 +249,14 @@ export class LettersPanel {
 
   /** Turn a face on the practice cube and say what happened. */
   private async demo(m: Move, say = true): Promise<void> {
-    this.cancel();
+    this.cancel(true);
     this.unloadSequence();
     const my = this.token;
     this.busy = true;
     const next = apply(this.cube, m);
+    this.inflight = () => {
+      this.cube = next;
+    };
     if (say) this.note.textContent = moveWords(m);
     try {
       await this.view.animate(m, this.ms(), next);
@@ -254,6 +264,7 @@ export class LettersPanel {
       /* the view couldn't animate; the state below still advances */
     }
     if (my !== this.token) return;
+    this.inflight = null;
     this.cube = next;
     this.busy = false;
   }
@@ -340,7 +351,6 @@ export class LettersPanel {
     this.pos = 0;
     this.cancel();
     this.unloadSequence();
-    this.paint(this.cube);
     void this.demo(q, false); // the feedback line already says it
   }
 
@@ -402,8 +412,7 @@ export class LettersPanel {
 
   /** Read the text; on success the practice cube goes back to solved and the sequence is ready to step through. */
   loadSequence(text: string): boolean {
-    this.token++;
-    this.busy = false;
+    this.cancel();
     this.cleared = false;
     this.seqError.textContent = "";
     const trimmed = text.trim();
@@ -444,12 +453,17 @@ export class LettersPanel {
     this.refreshSeq();
     const target = this.states[this.pos + dir] ?? this.cube;
     const shown: Move = dir === 1 ? m : (invert([m])[0] ?? m);
+    this.inflight = () => {
+      this.pos += dir;
+      this.cube = target;
+    };
     try {
       await this.view.animate(shown, this.ms(), target);
     } catch {
       /* state below still advances */
     }
     if (my !== this.token) return;
+    this.inflight = null;
     this.pos += dir;
     this.cube = target;
     this.busy = false;

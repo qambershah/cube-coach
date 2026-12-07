@@ -39,7 +39,9 @@ describe("moveWords", () => {
     expect(w("F2")).toMatch(/^F2: .*front face \(the green-centre face\) a half turn/);
   });
   it("whole-cube, wide and inner-layer moves are described accurately", () => {
-    expect(w("x")).toMatch(/^x: turn the whole cube a quarter turn clockwise.*right face\.$/);
+    expect(w("x")).toMatch(
+      /^x: turn the whole cube a quarter turn clockwise, in the same direction as the right face turns/,
+    );
     expect(w("Rw")).toMatch(/^Rw: turn the right face together with the layer beneath it /);
     expect(w("3Rw")).toMatch(/^x: turn the whole cube/); // all three layers is the whole cube
     expect(w("2R")).toMatch(/^2R: turn only layer 2, counting inwards from the right face/);
@@ -90,17 +92,43 @@ describe("LettersPanel: interruptions leave screen, cube and chips in step", () 
     return { p, h };
   };
 
-  it("picking a face mid-step cancels the step: nothing half-done is kept and buttons come back", async () => {
+  it("picking a face mid-step finishes that step (it is not undone) and the buttons come back", async () => {
     const { p, h } = rig();
     p.loadSequence("R U R' U'");
     btn(p.root, /^Step forward/).click();
     await flush();
-    btn(p.root, /^F\s+Front/).click(); // repaints, which cancels the held turn
+    btn(p.root, /^F\s+Front/).click(); // repaints, which ends the held turn
     await flush();
-    expect(p.state.pos).toBe(0);
-    expect(equals(p.demoCube, solved(3))).toBe(true);
+    expect(p.state.pos).toBe(1);
+    expect(
+      equals(p.demoCube, apply(solved(3), parse("R", 3)[0] ?? { face: 1, lo: 1, hi: 1, turns: 1 })),
+    ).toBe(true);
     expect(btn(p.root, /^Step forward/).disabled).toBe(false);
     expect(h.shown()).not.toBeNull();
+  });
+
+  it("a bad sequence typed mid-step leaves nothing stuck: buttons enabled, chips and cube agree", async () => {
+    const { p } = rig();
+    p.loadSequence("R U R' U'");
+    btn(p.root, /^Step forward/).click();
+    await flush();
+    expect(p.loadSequence("R Q")).toBe(false);
+    await flush();
+    expect(btn(p.root, /^Step forward/).disabled).toBe(false);
+    expect(btn(p.root, /^Step back/).disabled).toBe(p.state.pos === 0);
+    expect(p.state.total).toBe(4);
+  });
+
+  it("pressing a turn button quickly several times adds the turns up (R three times is R')", async () => {
+    const { p, h } = rig();
+    for (let i = 0; i < 3; i++) {
+      btn(p.root, /^R\s+clockwise/).click();
+      await flush();
+    }
+    h.finish();
+    await flush();
+    const r = parse("R R R", 3);
+    expect(equals(p.demoCube, applyAll(solved(3), r))).toBe(true);
   });
 
   it("Reset mid-step brings every button back and returns to move 0", async () => {
