@@ -967,10 +967,18 @@ test("coach: before/after pictures with an arrow, roadmap, notes, and Previous s
   );
   await expect(page.getByRole("button", { name: "Previous step" })).toBeDisabled();
   // Notes open and close, and stay readable in both colour schemes.
+  await guide.getByText("Strategy: why these moves?").click();
+  await expect(guide.locator(".guide-strategy .strategy-h")).toHaveText([
+    "Think first",
+    "What the cube looks like at the start",
+    "The plan",
+    "What it disturbs",
+    "The result",
+  ]);
   await guide.getByText("A bit of maths").click();
   await guide.getByText("Why this works").click();
   await guide.getByText("Words instead of letters").click();
-  await expect(guide.locator(".guide-note[open] p")).toHaveCount(2);
+  await expect(guide.locator(".guide-note[open]:not(.guide-strategy) > p")).toHaveCount(2);
   await expect(guide.locator(".guide-hold")).toContainText("centre on top");
   await expect(guide.locator(".guide-details li").first()).toContainText("centre layer");
   for (const scheme of ["light", "dark"] as const) {
