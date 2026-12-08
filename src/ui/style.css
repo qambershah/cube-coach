@@ -1275,3 +1275,12 @@ select:focus-visible {
   color: var(--fg);
   font-weight: 700;
 }
+
+.guide-level {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+  flex-wrap: wrap;
+}

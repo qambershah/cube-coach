@@ -9,6 +9,7 @@ import {
 } from "../core/index.js";
 import { el } from "./dom.js";
 import type { Store } from "./store.js";
+import { LEVELS, LEVEL_LABELS, parseLevel, type Level } from "./level.js";
 import { LoopPreview } from "./looppreview.js";
 import { strategyFor } from "./strategy.js";
 import { arrowFor, miniNet } from "./mininet.js";
@@ -72,8 +73,11 @@ export class GuidePanel {
     private readonly player: Player,
     private readonly onVisual: () => void,
     private readonly loop: LoopPreview = new LoopPreview(),
+    private level: Level = "beginner",
+    private readonly onLevel: (level: Level) => void = () => undefined,
   ) {
     this.root.setAttribute("aria-label", "Step-by-step guidance");
+    this.levelRow = this.makeLevelRow();
     this.root.hidden = true;
     this.live.setAttribute("role", "status");
   }
@@ -267,6 +271,42 @@ export class GuidePanel {
   private hintEl: HTMLElement | null = null;
   private compareEl = el("div", "guide-compare");
   private nextEl = el("p", "guide-next");
+  /** Kept across rebuilds so keyboard focus on the selector survives a change. */
+  private readonly levelRow: HTMLElement;
+
+  private makeLevelRow(): HTMLElement {
+    const row = el("label", "guide-level", "Wording ");
+    const select = el("select");
+    select.setAttribute("aria-label", "Wording level");
+    for (const l of LEVELS) {
+      const o = el("option", undefined, LEVEL_LABELS[l]);
+      o.value = l;
+      select.append(o);
+    }
+    select.value = this.level;
+    select.addEventListener("change", () => {
+      this.level = parseLevel(select.value);
+      this.onLevel(this.level);
+      this.build();
+      select.focus();
+      this.announce(`Wording set to ${LEVEL_LABELS[this.level]}.`);
+    });
+    row.append(select);
+    return row;
+  }
+
+  /** The "next move" sentence at the chosen level (beginner is the full plain-English line). */
+  private nextLine(i: number): string | undefined {
+    const full = this.words.lines[i];
+    const m = this.view.moves[i];
+    if (!full || !m || this.level === "beginner") return full;
+    const letters = format([m], this.cube?.n ?? 3);
+    if (this.level === "pro") return letters;
+    const colour = this.words.faceColours[i];
+    return colour === null || colour === undefined
+      ? `${letters}. ${full}`
+      : `${letters} (the ${colourName(colour)}-centre layer)`;
+  }
 
   /** One live region for the life of the panel, so announcements made right after a rebuild are heard. */
   private readonly live = el("p", "sr-only");
@@ -279,7 +319,8 @@ export class GuidePanel {
     const v = this.view;
     const hadFocus = this.root.contains(document.activeElement);
     this.root.hidden = v.kind === "none";
-    for (const child of [...this.root.children]) if (child !== this.live) child.remove();
+    for (const child of [...this.root.children])
+      if (child !== this.live && child !== this.levelRow) child.remove();
     this.buttons = {};
     this.loop.clear();
     if (v.kind === "none") return;
@@ -287,7 +328,8 @@ export class GuidePanel {
     const heading = el("h2", "guide-title", v.title);
     heading.tabIndex = -1; // so focus can land here after the panel is rebuilt for a new step
     if (!this.live.parentElement) this.root.append(this.live);
-    this.root.append(heading);
+    if (this.levelRow.parentElement) this.root.insertBefore(heading, this.levelRow);
+    else this.root.append(heading, this.levelRow);
     if (hadFocus) heading.focus();
     if (v.kind !== "solved") {
       this.root.append(this.roadmap(v.stage));
@@ -380,10 +422,8 @@ export class GuidePanel {
     this.buttons["done"] = done;
     this.root.append(done);
     // Explanations come after the action, in the same order on screen and for the keyboard.
-    this.root.append(
-      el("p", "guide-goal", `Goal: ${STAGE_GOALS[v.stage - 1] ?? ""}`),
-      el("p", "guide-intro", v.intro),
-    );
+    this.root.append(el("p", "guide-goal", `Goal: ${STAGE_GOALS[v.stage - 1] ?? ""}`));
+    if (this.level !== "pro") this.root.append(el("p", "guide-intro", v.intro));
     const details = el("details", "guide-details");
     details.append(el("summary", undefined, "Words instead of letters"));
     const list = el("ol");
@@ -455,7 +495,7 @@ export class GuidePanel {
       );
     }
     this.compareEl.replaceChildren(...parts);
-    const line = this.words.lines[this.idx];
+    const line = this.nextLine(this.idx);
     this.nextEl.textContent = line
       ? `Next move: ${line}`
       : "All moves done. Press the next step button when your cube matches.";
