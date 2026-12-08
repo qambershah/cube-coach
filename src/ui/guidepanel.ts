@@ -273,6 +273,7 @@ export class GuidePanel {
   private nextEl = el("p", "guide-next");
   /** Kept across rebuilds so keyboard focus on the selector survives a change. */
   private readonly levelRow: HTMLElement;
+  private introEl: HTMLElement | null = null;
 
   private makeLevelRow(): HTMLElement {
     const row = el("label", "guide-level", "Wording ");
@@ -287,8 +288,8 @@ export class GuidePanel {
     select.addEventListener("change", () => {
       this.level = parseLevel(select.value);
       this.onLevel(this.level);
-      this.build();
-      select.focus();
+      if (this.introEl) this.introEl.hidden = this.level === "pro";
+      this.drawCompare(); // rewords the next-move line only; open notes and the loop are left alone
       this.announce(`Wording set to ${LEVEL_LABELS[this.level]}.`);
     });
     row.append(select);
@@ -423,7 +424,9 @@ export class GuidePanel {
     this.root.append(done);
     // Explanations come after the action, in the same order on screen and for the keyboard.
     this.root.append(el("p", "guide-goal", `Goal: ${STAGE_GOALS[v.stage - 1] ?? ""}`));
-    if (this.level !== "pro") this.root.append(el("p", "guide-intro", v.intro));
+    this.introEl = el("p", "guide-intro", v.intro);
+    this.introEl.hidden = this.level === "pro";
+    this.root.append(this.introEl);
     const details = el("details", "guide-details");
     details.append(el("summary", undefined, "Words instead of letters"));
     const list = el("ol");

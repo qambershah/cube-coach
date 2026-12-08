@@ -1151,6 +1151,7 @@ test("wording level: pro shows letters only, is remembered after a reload, and s
   await page.getByRole("button", { name: "Try an example" }).click();
   const guide = page.locator(".guide");
   await expect(guide.locator(".guide-next")).toContainText("Next move: Turn");
+  await guide.getByLabel("Wording level").focus();
   await guide.getByLabel("Wording level").selectOption("pro");
   await expect(guide.locator(".guide-next")).toHaveText(/^Next move: [A-Za-z0-9']+$/);
   await expect(guide.getByLabel("Wording level")).toBeFocused();

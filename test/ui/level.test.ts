@@ -75,7 +75,7 @@ describe("guide wording levels", () => {
   it("pro shows the letters only and drops the intro", () => {
     const p = make("pro");
     expect(next(p)).toMatch(/^Next move: [A-Za-z0-9']+$/);
-    expect(p.root.querySelector(".guide-intro")).toBeNull();
+    expect(p.root.querySelector<HTMLElement>(".guide-intro")?.hidden).toBe(true);
   });
   it("changing the selector rewords the step, reports the choice and keeps focus", () => {
     const seen: string[] = [];
@@ -83,12 +83,14 @@ describe("guide wording levels", () => {
     document.body.append(p.root);
     const select = p.root.querySelector("select");
     if (!select) throw new Error("no selector");
+    select.focus(); // a real person has focus here when they change it
     select.value = "pro";
     select.dispatchEvent(new Event("change"));
     expect(seen).toEqual(["pro"]);
     expect(next(p)).toMatch(/^Next move: [A-Za-z0-9']+$/);
     expect(p.root.querySelectorAll('select[aria-label="Wording level"]')).toHaveLength(1);
     expect(document.activeElement).toBe(select);
+    expect(p.root.querySelector<HTMLElement>(".guide-intro")?.hidden).toBe(true);
     p.root.remove();
   });
 });
