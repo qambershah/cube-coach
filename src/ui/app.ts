@@ -1,6 +1,8 @@
 import { el } from "./dom.js";
 import { CubeView } from "./cubeview.js";
 import { LettersPanel } from "./letterspanel.js";
+import { loadLevel, saveLevel } from "./level.js";
+import { LoopPreview } from "./looppreview.js";
 import { analyse } from "./messages.js";
 import { NetView } from "./net.js";
 import { COLOURS } from "./palette.js";
@@ -164,9 +166,16 @@ export function mountApp(
   status.append(statusText, statusList, announce);
 
   entry.append(hint, actions, saveNote, scan.root, palette, net.root);
-  const guide = new GuidePanel(store, cubeView, () => {
-    cubeView.render(guide.shown ?? store.state.cube, new Set(), guide.focus);
-  });
+  const guide = new GuidePanel(
+    store,
+    cubeView,
+    () => {
+      cubeView.render(guide.shown ?? store.state.cube, new Set(), guide.focus);
+    },
+    new LoopPreview(),
+    loadLevel(),
+    saveLevel,
+  );
   const timer = new TimerPanel(timerOptions);
   const challenge = new ChallengePanel(challengeOptions);
   const letters = new LettersPanel();

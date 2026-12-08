@@ -1141,3 +1141,29 @@ test("letters tutorial: faces, turns, a quiz and a pasted sequence; accessible a
   await page.screenshot({ path: "test-results/letters.png", fullPage: true });
   expect(problems).toEqual([]);
 });
+
+test("wording level: pro shows letters only, is remembered after a reload, and stays accessible", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const guide = page.locator(".guide");
+  await expect(guide.locator(".guide-next")).toContainText("Next move: Turn");
+  await guide.getByLabel("Wording level").focus();
+  await guide.getByLabel("Wording level").selectOption("pro");
+  await expect(guide.locator(".guide-next")).toHaveText(/^Next move: [A-Za-z0-9']+$/);
+  await expect(guide.getByLabel("Wording level")).toBeFocused();
+  await page.reload();
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await expect(guide.getByLabel("Wording level")).toHaveValue("pro");
+  await expect(guide.locator(".guide-next")).toHaveText(/^Next move: [A-Za-z0-9']+$/);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+  expect(problems).toEqual([]);
+});
