@@ -6,15 +6,15 @@ the feature is live; everything else is a plan.
 
 ## Personas
 
-| Id | Who | Goal | Needs | Status |
-| --- | --- | --- | --- | --- |
-| P-kid | A 12-year-old with a first cube, on a phone | Solve it without help | Big targets, very short steps, plain words, encouragement | Partly: plain words and 3D moves live; levels planned (P9b) |
-| P-gift | An adult given a cube who has never solved one | Finally solve it | Clear hold orientation, undo, a reason for each step | Mostly live; scramble walkthrough planned (P9d) |
-| P-club | A casual solver who knows the beginner method | Get faster | Notation, timer, challenges, no hand-holding | Timer and challenges live; Pro wording planned (P9b) |
-| P-access | Someone using a screen reader, keyboard, high zoom or reduced motion | Use everything | Labels, focus order, contrast, motion control | Axe checks in CI; voice coaching planned (P10) |
-| P-elder | A grandparent on a home-screen shortcut | Follow along with a grandchild | Large text, few choices, no jargon | Plain words live; Beginner level planned (P9b) |
-| P-coach | A parent or teacher helping others | Run a friendly race | Same scramble for everyone, no sign-up | Planned (P11) |
-| P-private | A person who avoids tracking | Use it safely | No accounts, camera stays on the device, works offline | Live; stays a rule |
+| Id        | Who                                                                  | Goal                           | Needs                                                     | Status                                                      |
+| --------- | -------------------------------------------------------------------- | ------------------------------ | --------------------------------------------------------- | ----------------------------------------------------------- |
+| P-kid     | A 12-year-old with a first cube, on a phone                          | Solve it without help          | Big targets, very short steps, plain words, encouragement | Partly: plain words and 3D moves live; levels planned (P9b) |
+| P-gift    | An adult given a cube who has never solved one                       | Finally solve it               | Clear hold orientation, undo, a reason for each step      | Mostly live; scramble walkthrough planned (P9d)             |
+| P-club    | A casual solver who knows the beginner method                        | Get faster                     | Notation, timer, challenges, no hand-holding              | Timer and challenges live; Pro wording planned (P9b)        |
+| P-access  | Someone using a screen reader, keyboard, high zoom or reduced motion | Use everything                 | Labels, focus order, contrast, motion control             | Axe checks in CI; voice coaching planned (P10)              |
+| P-elder   | A grandparent on a home-screen shortcut                              | Follow along with a grandchild | Large text, few choices, no jargon                        | Plain words live; Beginner level planned (P9b)              |
+| P-coach   | A parent or teacher helping others                                   | Run a friendly race            | Same scramble for everyone, no sign-up                    | Planned (P11)                                               |
+| P-private | A person who avoids tracking                                         | Use it safely                  | No accounts, camera stays on the device, works offline    | Live; stays a rule                                          |
 
 ## Journeys every persona walks
 
