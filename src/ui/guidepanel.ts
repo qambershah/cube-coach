@@ -10,6 +10,7 @@ import {
 import { el } from "./dom.js";
 import type { Store } from "./store.js";
 import { LEVELS, LEVEL_LABELS, parseLevel, type Level } from "./level.js";
+import { choices, optionLabel } from "./quiz.js";
 import { LoopPreview } from "./looppreview.js";
 import { strategyFor } from "./strategy.js";
 import { arrowFor, miniNet } from "./mininet.js";
@@ -78,6 +79,7 @@ export class GuidePanel {
   ) {
     this.root.setAttribute("aria-label", "Step-by-step guidance");
     this.levelRow = this.makeLevelRow();
+    this.quizRow = this.makeQuizRow();
     this.root.hidden = true;
     this.live.setAttribute("role", "status");
   }
@@ -111,6 +113,10 @@ export class GuidePanel {
     this.busy = false;
     this.playing = false;
     this.idx = 0;
+    this.answered.clear();
+    this.missed.clear();
+    this.feedback = "";
+    this.tally = { asked: 0, firstTry: 0 };
     if (!usable) {
       this.step = null;
       this.display = null;
@@ -147,6 +153,7 @@ export class GuidePanel {
   private async forward(): Promise<boolean> {
     const { cube, display } = this;
     if (this.busy || !cube || !display || this.idx >= this.view.moves.length) return false;
+    if (this.pending()) return false; // quizzing: guess first
     const m = this.view.moves[this.idx];
     if (!m) return false;
     const my = this.token;
@@ -225,6 +232,9 @@ export class GuidePanel {
     if (this.busy || !this.cube) return;
     this.display = this.cube;
     this.idx = 0;
+    this.answered.clear();
+    this.missed.clear();
+    this.feedback = "";
     this.player.render(this.cube, new Set(), this.focus);
     this.refresh();
     this.onVisual();
@@ -274,6 +284,16 @@ export class GuidePanel {
   /** Kept across rebuilds so keyboard focus on the selector survives a change. */
   private readonly levelRow: HTMLElement;
   private introEl: HTMLElement | null = null;
+  /** "Quiz me": guess each move before it is shown. Lasts for this visit only. */
+  private quizOn = false;
+  /** Moves of this step already guessed right, and the wrong guesses for the move being asked about. */
+  private answered = new Set<number>();
+  private missed = new Set<number>();
+  private tally = { asked: 0, firstTry: 0 };
+  private feedback = "";
+  private readonly quizRow: HTMLElement;
+  private quizBox = el("div", "guide-quiz");
+  private wordsBox: HTMLElement | null = null;
 
   private makeLevelRow(): HTMLElement {
     const row = el("label", "guide-level", "Wording ");
@@ -294,6 +314,93 @@ export class GuidePanel {
     });
     row.append(select);
     return row;
+  }
+
+  private makeQuizRow(): HTMLElement {
+    const row = el("label", "guide-level guide-quizrow");
+    const box = el("input");
+    box.type = "checkbox";
+    box.addEventListener("change", () => {
+      this.quizOn = box.checked;
+      this.missed.clear();
+      this.feedback = "";
+      this.announce(
+        this.quizOn
+          ? "Quiz on. Guess each move before it is shown. Play all is off."
+          : "Quiz off. Every move is shown.",
+      );
+      this.refresh();
+    });
+    row.append(box, " Quiz me: guess each move first");
+    return row;
+  }
+
+  /** True while a question is waiting for an answer, so the move must stay hidden. */
+  private pending(): boolean {
+    return this.quizOn && this.idx < this.view.moves.length && !this.answered.has(this.idx);
+  }
+
+  /** Is the move at position i allowed to be shown? (Always, unless quizzing and not yet guessed.) */
+  private known(i: number): boolean {
+    return !this.quizOn || i < this.idx || this.answered.has(i);
+  }
+
+  private drawQuiz(): void {
+    this.quizBox.hidden = !this.quizOn;
+    this.quizBox.replaceChildren();
+    const { display } = this;
+    const move = this.view.moves[this.idx];
+    if (!this.quizOn || !display) return;
+    this.quizBox.setAttribute("role", "group");
+    this.quizBox.setAttribute("aria-label", "Predict the next move");
+    if (this.pending() && move) {
+      const c = choices(move, this.idx, display.n);
+      this.quizBox.append(
+        el("p", "quiz-q", "Look at your cube. Which move comes next?"),
+        el("p", "quiz-hint", "Stuck? The Strategy note below explains the plan."),
+      );
+      const list = el("div", "quiz-options");
+      c.moves.forEach((m, i) => {
+        const b = el("button", "action quiz-opt", optionLabel(m, display, this.level));
+        b.type = "button";
+        b.disabled = this.missed.has(i);
+        b.addEventListener("click", () => {
+          this.answer(i, c.correct);
+        });
+        list.append(b);
+      });
+      this.quizBox.append(list);
+    }
+    if (this.feedback) this.quizBox.append(el("p", "quiz-feedback", this.feedback));
+    if (this.tally.asked > 0)
+      this.quizBox.append(
+        el(
+          "p",
+          "quiz-score",
+          `Guessed first time: ${String(this.tally.firstTry)} of ${String(this.tally.asked)}.`,
+        ),
+      );
+  }
+
+  private answer(pick: number, correct: number): void {
+    if (!this.pending()) return;
+    if (pick !== correct) {
+      this.missed.add(pick);
+      this.feedback = "Not that one. Look at the cube again and try another.";
+      this.announce(this.feedback);
+      this.drawQuiz();
+      this.quizBox.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+      return;
+    }
+    this.tally.asked++;
+    if (this.missed.size === 0) this.tally.firstTry++;
+    this.answered.add(this.idx);
+    this.missed.clear();
+    const line = this.words.lines[this.idx] ?? "";
+    this.feedback = `Correct. ${line}`;
+    this.announce(this.feedback);
+    this.refresh();
+    this.buttons["next"]?.focus();
   }
 
   /** The "next move" sentence at the chosen level (beginner is the full plain-English line). */
@@ -321,7 +428,7 @@ export class GuidePanel {
     const hadFocus = this.root.contains(document.activeElement);
     this.root.hidden = v.kind === "none";
     for (const child of [...this.root.children])
-      if (child !== this.live && child !== this.levelRow) child.remove();
+      if (child !== this.live && child !== this.levelRow && child !== this.quizRow) child.remove();
     this.buttons = {};
     this.loop.clear();
     if (v.kind === "none") return;
@@ -330,7 +437,7 @@ export class GuidePanel {
     heading.tabIndex = -1; // so focus can land here after the panel is rebuilt for a new step
     if (!this.live.parentElement) this.root.append(this.live);
     if (this.levelRow.parentElement) this.root.insertBefore(heading, this.levelRow);
-    else this.root.append(heading, this.levelRow);
+    else this.root.append(heading, this.levelRow, this.quizRow);
     if (hadFocus) heading.focus();
     if (v.kind !== "solved") {
       this.root.append(this.roadmap(v.stage));
@@ -368,7 +475,8 @@ export class GuidePanel {
     this.root.append(flat);
     this.nextEl = el("p", "guide-next");
     this.movesEl = el("p", "guide-moves");
-    this.root.append(this.nextEl, this.movesEl);
+    this.quizBox = el("div", "guide-quiz");
+    this.root.append(this.quizBox, this.nextEl, this.movesEl);
 
     const row = el("div", "guide-controls");
     const mk = (key: string, label: string, onClick: () => void): HTMLButtonElement => {
@@ -432,6 +540,7 @@ export class GuidePanel {
     const list = el("ol");
     for (const line of this.words.lines) list.append(el("li", undefined, line));
     details.append(list);
+    this.wordsBox = details;
     this.root.append(details);
     this.strategyNote();
     if (v.why) this.root.append(this.note("Why this works", v.why));
@@ -451,7 +560,8 @@ export class GuidePanel {
     const total = view.moves.length;
     const many = total > 1;
     const move = view.moves[this.idx];
-    if (move) {
+    const hidden = this.pending();
+    if (move && !hidden) {
       const key = `${String(this.idx)}:${String(this.loopMs())}`;
       if (key !== this.loopKey) {
         this.loopKey = key;
@@ -462,6 +572,8 @@ export class GuidePanel {
       this.loopKey = "";
       this.loop.clear();
     }
+    this.drawQuiz();
+    if (this.wordsBox) this.wordsBox.hidden = this.quizOn;
     const fig = (cap: string, pic: SVGSVGElement, now: boolean): HTMLElement => {
       const f = el("figure", now ? "compare-fig now" : "compare-fig");
       if (now) f.setAttribute("aria-current", "step");
@@ -472,7 +584,15 @@ export class GuidePanel {
     // cube looks like right after it, and where the whole step ends up.
     const parts: HTMLElement[] = [];
     const at = this.idx;
-    if (at < total) {
+    if (hidden) {
+      parts.push(
+        fig(
+          many ? `Move ${String(at + 1)} of ${String(total)}` : "Now",
+          miniNet(display, "Your cube now", null),
+          true,
+        ),
+      );
+    } else if (at < total) {
       const arrow = arrowFor(view.moves[at]);
       const cap = many ? `Move ${String(at + 1)} of ${String(total)}` : "Now";
       const label = `${many ? `Before move ${String(at + 1)}` : "Your cube now"}${arrow ? ", with an arrow on the face to turn" : ""}`;
@@ -499,9 +619,12 @@ export class GuidePanel {
     }
     this.compareEl.replaceChildren(...parts);
     const line = this.nextLine(this.idx);
-    this.nextEl.textContent = line
-      ? `Next move: ${line}`
-      : "All moves done. Press the next step button when your cube matches.";
+    this.nextEl.hidden = hidden;
+    this.nextEl.textContent = hidden
+      ? ""
+      : line
+        ? `Next move: ${line}`
+        : "All moves done. Press the next step button when your cube matches.";
   }
 
   /** A drop-down walk-through of the reasoning for this step, worked out from the cube (closed until asked for). */
@@ -594,12 +717,13 @@ export class GuidePanel {
       const state = i < this.idx ? "done" : i === this.idx ? "next" : "todo";
       const chip = el("span", "mv");
       chip.dataset["state"] = state;
-      const visible = el("span", undefined, tok);
+      const shown = this.known(i);
+      const visible = el("span", undefined, shown ? tok : "?");
       visible.setAttribute("aria-hidden", "true");
       chip.append(visible);
       const colour = this.words.faceColours[i];
-      let label = tok;
-      if (colour !== null && colour !== undefined) {
+      let label = shown ? tok : `Move ${String(i + 1)}`;
+      if (shown && colour !== null && colour !== undefined) {
         const dot = el("span", "mv-dot");
         dot.dataset["c"] = String(colour);
         dot.setAttribute("aria-hidden", "true");
@@ -646,8 +770,8 @@ export class GuidePanel {
       else b.removeAttribute("title");
     }
     if (this.hintEl) this.hintEl.hidden = this.idx > 0 || this.busy;
-    set("next", this.busy || this.idx >= total);
-    set("play", !this.playing && (this.busy || this.idx >= total));
+    set("next", this.busy || this.idx >= total || this.pending());
+    set("play", !this.playing && (this.busy || this.idx >= total || this.quizOn));
     const play = this.buttons["play"];
     if (play) play.textContent = this.playing ? "Pause" : "Play all";
     set("done", this.busy);
