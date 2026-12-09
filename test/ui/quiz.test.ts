@@ -33,6 +33,31 @@ describe("choices", () => {
   });
 });
 
+describe("the options give nothing away", () => {
+  it("every option shares one thing with the right one: two faces by two directions", () => {
+    for (const face of [0, 1, 2, 3, 4, 5] as const)
+      for (const turns of [1, 2, 3] as const)
+        for (let idx = 0; idx < 8; idx++) {
+          const m: Move = { face, lo: 1, hi: 1, turns };
+          const c = choices(m, idx, 3);
+          const faces = new Map<number, number>();
+          const turnsSeen = new Map<number, number>();
+          for (const x of c.moves) {
+            faces.set(x.face, (faces.get(x.face) ?? 0) + 1);
+            turnsSeen.set(x.turns, (turnsSeen.get(x.turns) ?? 0) + 1);
+          }
+          expect([...faces.values()]).toEqual([2, 2]);
+          expect([...turnsSeen.values()]).toEqual([2, 2]);
+        }
+  });
+  it("the right answer is not always in the same place", () => {
+    const m: Move = { face: 1, lo: 1, hi: 1, turns: 1 };
+    const places = new Set<number>();
+    for (let idx = 0; idx < 12; idx++) places.add(choices(m, idx, 3).correct);
+    expect(places.size).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("option labels", () => {
   const cube = exampleState(initialState(3), 4).cube;
   const m: Move = { face: 1, lo: 1, hi: 1, turns: 3 };
@@ -41,8 +66,9 @@ describe("option labels", () => {
     expect(optionLabel(m, cube, "confident")).toMatch(/^R' \(\w+-centre\)$/);
     expect(optionLabel(m, cube, "pro")).toBe("R'");
     expect(optionLabel({ face: 0, lo: 1, hi: 3, turns: 1 }, cube, "beginner")).toMatch(
-      /\(whole cube\)$/,
+      /^Whole cube, as if turning the top face, clockwise$/,
     );
+    expect(optionLabel({ face: 0, lo: 1, hi: 3, turns: 1 }, cube, "pro")).toMatch(/^y$|^[xyz]/);
   });
 });
 

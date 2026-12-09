@@ -10,7 +10,7 @@ import {
 import { el } from "./dom.js";
 import type { Store } from "./store.js";
 import { LEVELS, LEVEL_LABELS, parseLevel, type Level } from "./level.js";
-import { choices, optionLabel } from "./quiz.js";
+import { OPTION_COUNT, choices, optionLabel } from "./quiz.js";
 import { LoopPreview } from "./looppreview.js";
 import { strategyFor } from "./strategy.js";
 import { arrowFor, miniNet } from "./mininet.js";
@@ -235,6 +235,7 @@ export class GuidePanel {
     this.answered.clear();
     this.missed.clear();
     this.feedback = "";
+    this.tally = { asked: 0, firstTry: 0 };
     this.player.render(this.cube, new Set(), this.focus);
     this.refresh();
     this.onVisual();
@@ -321,6 +322,8 @@ export class GuidePanel {
     const box = el("input");
     box.type = "checkbox";
     box.addEventListener("change", () => {
+      // Switching off while a question waits shows that move, so it can't later count as a first-time guess.
+      if (!box.checked && this.pending()) this.answered.add(this.idx);
       this.quizOn = box.checked;
       this.missed.clear();
       this.feedback = "";
@@ -353,10 +356,10 @@ export class GuidePanel {
     if (!this.quizOn || !display) return;
     this.quizBox.setAttribute("role", "group");
     this.quizBox.setAttribute("aria-label", "Predict the next move");
-    if (this.pending() && move) {
+    if (this.pending() && move && !this.busy) {
       const c = choices(move, this.idx, display.n);
       this.quizBox.append(
-        el("p", "quiz-q", "Look at your cube. Which move comes next?"),
+        this.questionEl("Look at your cube. Which move comes next?"),
         el("p", "quiz-hint", "Stuck? The Strategy note below explains the plan."),
       );
       const list = el("div", "quiz-options");
@@ -382,22 +385,28 @@ export class GuidePanel {
       );
   }
 
+  private questionEl(text: string): HTMLElement {
+    const p = el("p", "quiz-q", text);
+    p.tabIndex = -1; // focus lands here after a wrong guess, not on an answer
+    return p;
+  }
+
   private answer(pick: number, correct: number): void {
-    if (!this.pending()) return;
+    if (this.busy || !this.pending()) return;
     if (pick !== correct) {
       this.missed.add(pick);
-      this.feedback = "Not that one. Look at the cube again and try another.";
+      const left = OPTION_COUNT - 1 - this.missed.size;
+      this.feedback = `Not that one. ${String(left)} ${left === 1 ? "choice" : "choices"} left.`;
       this.announce(this.feedback);
       this.drawQuiz();
-      this.quizBox.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+      this.quizBox.querySelector<HTMLElement>(".quiz-q")?.focus();
       return;
     }
     this.tally.asked++;
     if (this.missed.size === 0) this.tally.firstTry++;
     this.answered.add(this.idx);
     this.missed.clear();
-    const line = this.words.lines[this.idx] ?? "";
-    this.feedback = `Correct. ${line}`;
+    this.feedback = `Correct. ${this.nextLine(this.idx) ?? ""}`;
     this.announce(this.feedback);
     this.refresh();
     this.buttons["next"]?.focus();
