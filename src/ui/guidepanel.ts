@@ -395,7 +395,7 @@ export class GuidePanel {
     if (this.busy || !this.pending()) return;
     if (pick !== correct) {
       this.missed.add(pick);
-      const left = OPTION_COUNT - 1 - this.missed.size;
+      const left = OPTION_COUNT - this.missed.size;
       this.feedback = `Not that one. ${String(left)} ${left === 1 ? "choice" : "choices"} left.`;
       this.announce(this.feedback);
       this.drawQuiz();

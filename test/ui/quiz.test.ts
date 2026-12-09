@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { format, type Move } from "../../src/core/index.js";
+import { apply, format, solved, type Move } from "../../src/core/index.js";
 import { choices, optionLabel } from "../../src/ui/quiz.js";
 import { GuidePanel, type Player } from "../../src/ui/guidepanel.js";
 import { Store, exampleState, initialState } from "../../src/ui/store.js";
@@ -49,6 +49,30 @@ describe("the options give nothing away", () => {
           expect([...faces.values()]).toEqual([2, 2]);
           expect([...turnsSeen.values()]).toEqual([2, 2]);
         }
+  });
+  it("a half turn shows up as a wrong option too, and every direction pair can hold either answer", () => {
+    const rightGiven = new Map<string, Set<number>>();
+    for (const turns of [1, 2, 3] as const)
+      for (let idx = 0; idx < 12; idx++) {
+        const m: Move = { face: 2, lo: 1, hi: 1, turns };
+        const c = choices(m, idx, 3);
+        const dirs = [...new Set(c.moves.map((x) => x.turns))].sort().join("");
+        const set = rightGiven.get(dirs) ?? new Set<number>();
+        set.add(turns);
+        rightGiven.set(dirs, set);
+      }
+    for (const [dirs, rights] of rightGiven) expect(rights.size, dirs).toBe(2);
+  });
+  it("never offers two options that do the same thing to the cube", () => {
+    for (const m of [
+      { face: 0, lo: 2, hi: 2, turns: 1 },
+      { face: 3, lo: 2, hi: 2, turns: 3 },
+      { face: 1, lo: 1, hi: 3, turns: 2 },
+    ] as Move[])
+      for (let idx = 0; idx < 6; idx++) {
+        const states = choices(m, idx, 3).moves.map((x) => apply(solved(3), x).f.join(""));
+        expect(new Set(states).size).toBe(4);
+      }
   });
   it("the right answer is not always in the same place", () => {
     const m: Move = { face: 1, lo: 1, hi: 1, turns: 1 };
@@ -148,6 +172,25 @@ describe("quiz mode in the guide", () => {
     btn(panel, /Next move/).click();
     await flush();
     expect(opts(panel).length === 0 || opts(panel).length === 4).toBe(true);
+    panel.root.remove();
+  });
+
+  it("a wrong guess says how many choices are left, counting the right one", () => {
+    const { panel } = make();
+    turnOn(panel);
+    const wrongAt = (i: number): boolean => {
+      const b = opts(panel)[i];
+      if (!b) throw new Error("no option");
+      b.click();
+      return opts(panel).length > 0;
+    };
+    let guessed = 0;
+    for (let i = 0; i < 4 && guessed < 1; i++) if (wrongAt(i)) guessed++;
+    expect(guessed).toBe(1);
+    expect(panel.root.querySelector(".quiz-feedback")?.textContent).toBe(
+      "Not that one. 3 choices left.",
+    );
+    expect(opts(panel).filter((b) => !b.disabled)).toHaveLength(3);
     panel.root.remove();
   });
 

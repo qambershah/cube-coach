@@ -1,4 +1,4 @@
-import { format, type Cube, type Face, type Move } from "../core/index.js";
+import { apply, format, solved, type Cube, type Face, type Move } from "../core/index.js";
 import type { Level } from "./level.js";
 import { colourName } from "./palette.js";
 import { FACE_WORDS, centreOf } from "./words.js";
@@ -39,7 +39,13 @@ function factorial(n: number): number {
  * position in the step, so the same question always looks the same (and tests can rely on it).
  */
 export function choices(move: Move, index: number, n: number): Choices {
-  const other: 1 | 2 | 3 = move.turns === 2 ? 1 : ((4 - move.turns) as 1 | 3);
+  // The second direction is one of the two that are not the answer, so no direction (a half turn
+  // included) is a tell.
+  const spare = ([1, 2, 3] as const).filter((t) => t !== move.turns);
+  const other = spare[(index + move.face) % 2] ?? 1;
+  // Two options can look different yet be the same turn (a whole-cube turn named from either side, or
+  // the two ends of a middle slice), so options are compared by what they do to a cube.
+  const effect = (m: Move): string => apply(solved(n), m).f.join("");
   const faceAt = (k: number): Face => ((move.face + 1 + ((index + k) % 5)) % 6) as Face;
   let grid: Move[] = [];
   for (let k = 0; k < 5; k++) {
@@ -50,7 +56,7 @@ export function choices(move: Move, index: number, n: number): Choices {
       { ...move, face: g },
       { ...move, face: g, turns: other },
     ];
-    if (new Set(grid.map((m) => format([m], n))).size === OPTIONS) break;
+    if (new Set(grid.map(effect)).size === OPTIONS) break;
   }
   const moves = arrange(grid, index * 7 + move.face * 3 + move.turns);
   return { moves, correct: moves.indexOf(move) };
@@ -71,7 +77,7 @@ export function optionLabel(m: Move, cube: Cube, level: Level): string {
       : `${letters} (whole cube)`;
   if (!outer)
     return level === "beginner"
-      ? `Layers ${String(m.lo)}-${String(m.hi)} from the ${FACE_WORDS[m.face]}, ${DIRECTION[m.turns]}`
+      ? `${m.lo === m.hi ? `Layer ${String(m.lo)}` : `Layers ${String(m.lo)}-${String(m.hi)}`} from the ${FACE_WORDS[m.face]}, ${DIRECTION[m.turns]}`
       : letters;
   const colour = colourName(centreOf(cube, m.face));
   return level === "beginner"
