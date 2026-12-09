@@ -1,7 +1,7 @@
 import { apply, type Cube, type Move } from "../core/index.js";
 import { colourName } from "./palette.js";
 
-const FACE_WORDS = ["top", "right", "front", "bottom", "left", "back"] as const;
+export const FACE_WORDS = ["top", "right", "front", "bottom", "left", "back"] as const;
 
 /** Colour of the centre sticker of a face on a 3x3 right now (what you can actually see on the real cube). */
 export function centreOf(cube: Cube, face: number): number {

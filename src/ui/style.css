@@ -1284,3 +1284,31 @@ select:focus-visible {
   font-size: 0.9rem;
   flex-wrap: wrap;
 }
+
+.guide-quiz {
+  margin: 0.5rem 0;
+}
+.quiz-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.quiz-opt {
+  min-height: 44px;
+  min-width: 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+@media (max-width: 359px) {
+  .quiz-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.quiz-q,
+.quiz-feedback {
+  font-weight: 600;
+}
+.quiz-hint,
+.quiz-score {
+  font-size: 0.9rem;
+}

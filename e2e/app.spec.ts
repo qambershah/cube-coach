@@ -1167,3 +1167,37 @@ test("wording level: pro shows letters only, is remembered after a reload, and s
   expect(axe.violations).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+test("quiz me: guess each move, wrong guesses lock, the sequence stays hidden, accessible on a phone", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const guide = page.locator(".guide");
+  await guide.getByLabel("Quiz me: guess each move first").check();
+  await expect(guide.locator(".guide-next")).toBeHidden();
+  await expect(guide.getByRole("button", { name: "Next move" })).toBeDisabled();
+  await expect(guide.getByRole("button", { name: "Play all" })).toBeDisabled();
+  await expect(guide.locator(".loop")).toBeHidden();
+  const hidden = await guide.locator(".mv > span[aria-hidden]").allTextContents();
+  expect(hidden.every((t) => t === "?")).toBe(true);
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  // Try each answer in turn: wrong ones disable themselves, the right one unlocks Next move.
+  for (let i = 0; i < 4; i++) {
+    const next = guide.getByRole("button", { name: "Next move" });
+    if (await next.isEnabled()) break;
+    await guide.locator(".quiz-opt:enabled").first().click();
+  }
+  await expect(guide.getByRole("button", { name: "Next move" })).toBeEnabled();
+  await expect(guide.locator(".quiz-feedback")).toContainText("Correct.");
+  await expect(guide.locator(".guide-next")).toContainText("Next move:");
+  await guide.getByRole("button", { name: "Next move" }).click();
+  expect(problems).toEqual([]);
+});
