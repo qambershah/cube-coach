@@ -3,10 +3,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build } from "vite";
 import { buildPrecache } from "../src/sw/precache.ts";
 
-const root = new URL("../", import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: the latter gives "/C:/..." on Windows and keeps %20 for spaces.
+const root = fileURLToPath(new URL("../", import.meta.url));
 const dist = join(root, "dist");
 
 function walk(dir) {

@@ -1,8 +1,9 @@
 // Fails the build if the output could not run under our strict CSP (no inline script/style/handlers).
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const dist = new URL("../dist/", import.meta.url).pathname;
+const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 const html = readFileSync(join(dist, "index.html"), "utf8");
 const problems = [];
 if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) problems.push("inline <script>");
