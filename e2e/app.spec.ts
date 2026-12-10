@@ -355,6 +355,8 @@ test("Play all can be paused; focus moves to the new step after 'next step'", as
 });
 
 test("no accessibility violations with guidance showing (light and dark)", async ({ page }) => {
+  // The looping preview rewrites the page while axe reads it (an axe-internal error about once in four runs), so it starts paused.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.getByRole("button", { name: "Try an example" }).click();
   await expect(page.locator(".guide")).toBeVisible();
@@ -1199,5 +1201,55 @@ test("quiz me: guess each move, wrong guesses lock, the sequence stays hidden, a
   await expect(guide.locator(".quiz-feedback")).toContainText("Correct.");
   await expect(guide.locator(".guide-next")).toContainText("Next move:");
   await guide.getByRole("button", { name: "Next move" }).click();
+  expect(problems).toEqual([]);
+});
+
+test("solve map: separate from the guide, stepping and milestones work, quiz hides it, accessible on a phone", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const guide = page.locator(".guide");
+  const map = page.locator(".solvemap");
+  await expect(map).toBeVisible();
+  await map.getByText("Solve map").click();
+  await expect(map.locator(".sm-mile")).toHaveCount(7);
+  const guideTitle = await guide.locator(".guide-title").textContent();
+  await map.getByRole("button", { name: "Forward one move" }).click();
+  await map.getByRole("button", { name: "Next milestone" }).click();
+  await expect(map.locator(".sm-banner")).toContainText("Milestone:");
+  // The guide is untouched by anything done in the map.
+  expect(await guide.locator(".guide-title").textContent()).toBe(guideTitle);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+  // It is the last thing on the Learn page.
+  const lastIsMap = await page.evaluate(() => {
+    const parts = [...document.querySelectorAll("main > *")].filter(
+      (e) => !(e as HTMLElement).hidden && (e as HTMLElement).offsetParent !== null,
+    );
+    return parts[parts.length - 1]?.classList.contains("solvemap") ?? false;
+  });
+  expect(lastIsMap).toBe(true);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const narrow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(narrow).toBeLessThanOrEqual(0);
+  const inside = await page.evaluate(() => {
+    const strip = document.querySelector(".sm-strip")?.getBoundingClientRect();
+    const cur = document.querySelector('.sm-mile[aria-current="step"]')?.getBoundingClientRect();
+    return !!strip && !!cur && cur.left >= strip.left - 1 && cur.right <= strip.right + 1;
+  });
+  expect(inside).toBe(true);
+  await guide.getByLabel("Quiz me: guess each move first").check();
+  await expect(map.getByRole("button", { name: "Show the solve anyway" })).toBeVisible();
+  await map.getByRole("button", { name: "Show the solve anyway" }).click();
+  await expect(map.locator(".sm-mile")).toHaveCount(7);
   expect(problems).toEqual([]);
 });
