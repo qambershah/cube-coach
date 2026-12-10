@@ -355,6 +355,8 @@ test("Play all can be paused; focus moves to the new step after 'next step'", as
 });
 
 test("no accessibility violations with guidance showing (light and dark)", async ({ page }) => {
+  // The looping preview rewrites the page while axe reads it (an axe-internal error about once in four runs), so it starts paused.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.getByRole("button", { name: "Try an example" }).click();
   await expect(page.locator(".guide")).toBeVisible();
