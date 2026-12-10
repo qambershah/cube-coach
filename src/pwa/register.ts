@@ -37,18 +37,28 @@ export async function registerWorker(
   url: ScriptUrl = "/sw.js",
 ): Promise<Registration> {
   const reg = await container.register(url, { scope: "/", updateViaCache: "none" });
-  let announced = false;
+  let announced: WaitingWorker | null = null;
+  let applied = false;
+  let reloaded = false;
+  container.addEventListener("controllerchange", () => {
+    // Only after the user clicked Reload here (the first install's clients.claim() also fires this), and only once.
+    if (!applied || reloaded) return;
+    reloaded = true;
+    reload();
+  });
   const announce = (): void => {
-    if (announced || !reg.waiting || !container.controller) return;
-    announced = true;
+    const waiting = reg.waiting;
+    // Prompt once per waiting worker: after "Later", a newer deploy still gets its own prompt.
+    if (!waiting || waiting === announced || !container.controller) return;
+    announced = waiting;
     onUpdate(() => {
-      let reloaded = false;
-      container.addEventListener("controllerchange", () => {
-        if (reloaded) return; // controllerchange can fire more than once
+      applied = true;
+      // Another tab may already have activated it: then there is nothing waiting and a reload is all that is left.
+      if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+      else if (!reloaded) {
         reloaded = true;
         reload();
-      });
-      reg.waiting?.postMessage({ type: "SKIP_WAITING" });
+      }
     });
   };
   announce(); // a worker may already be waiting from an earlier visit

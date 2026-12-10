@@ -66,6 +66,36 @@ describe("registerWorker", () => {
     await registerWorker(c, onUpdate, vi.fn());
     expect(onUpdate).toHaveBeenCalledTimes(1);
   });
+
+  it("after Later, a newer waiting worker prompts again; a controller change alone never reloads", async () => {
+    const c = new FakeContainer();
+    c.reg.waiting = { postMessage: vi.fn() };
+    const onUpdate = vi.fn();
+    const reload = vi.fn();
+    await registerWorker(c, onUpdate, reload);
+    c.dispatchEvent(new Event("controllerchange"));
+    expect(reload).not.toHaveBeenCalled();
+    const worker = Object.assign(new EventTarget(), { state: "installed" });
+    c.reg.installing = worker;
+    c.reg.dispatchEvent(new Event("updatefound"));
+    worker.dispatchEvent(new Event("statechange")); // same waiting worker: no second prompt
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    c.reg.waiting = { postMessage: vi.fn() };
+    worker.dispatchEvent(new Event("statechange"));
+    expect(onUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it("Reload with nothing left waiting (another tab applied it) just reloads", async () => {
+    const c = new FakeContainer();
+    c.reg.waiting = { postMessage: vi.fn() };
+    const onUpdate = vi.fn();
+    const reload = vi.fn();
+    await registerWorker(c, onUpdate, reload);
+    c.reg.waiting = null;
+    (onUpdate.mock.calls[0] as [() => void])[0]();
+    c.dispatchEvent(new Event("controllerchange"));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("showUpdateBanner", () => {

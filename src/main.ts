@@ -39,10 +39,12 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
         })
         .createScriptURL("/sw.js")
     : "/sw.js";
+  let hideBanner: (() => void) | undefined;
   registerWorker(
     container,
     (apply) => {
-      showUpdateBanner(document.body, apply);
+      hideBanner?.(); // a newer version replaces an earlier, unanswered prompt
+      hideBanner = showUpdateBanner(document.body, apply);
     },
     () => {
       location.reload();
