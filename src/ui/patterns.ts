@@ -17,7 +17,8 @@ export const PATTERNS: readonly Pattern[] = [
   {
     id: "checkerboard",
     name: "Checkerboard",
-    blurb: "Every face alternates its own colour with the opposite colour.",
+    blurb:
+      "Every face alternates its own colour with the opposite colour. Cubers also call it Pons asinorum.",
     moves: "R2 L2 U2 D2 F2 B2",
   },
   {
@@ -39,8 +40,8 @@ export const PATTERNS: readonly Pattern[] = [
     moves: "U F B' L2 U2 L2 F' B U2 L2 U",
   },
   {
-    id: "pons-asinorum",
-    name: "Pons asinorum",
+    id: "three-colour-mirror",
+    name: "Three-colour mirror",
     blurb: "Three colours on every face, mirrored left to right and top to bottom.",
     moves: "F B' R L' U D' F' B U2 D2",
   },
@@ -59,7 +60,8 @@ export const PATTERNS: readonly Pattern[] = [
   {
     id: "superflip",
     name: "Superflip",
-    blurb: "Every piece is in its place, but every edge is flipped. The hardest-to-reach look.",
+    blurb:
+      "Every piece is in its place, but every edge is flipped. One of the hardest-to-reach looks.",
     moves: "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2",
   },
 ];

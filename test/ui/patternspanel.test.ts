@@ -75,6 +75,29 @@ describe("patterns panel", () => {
     p.root.remove();
   });
 
+  it("keeps the loop of the current move after Pause and after leaving and returning to the tab", () => {
+    const p = make();
+    btn(p, /^Checkerboard/).click();
+    const loop = p.root.querySelector<HTMLElement>(".loop");
+    expect(loop?.hidden).toBe(false);
+    btn(p, /^Play$/).click();
+    expect(loop?.hidden).toBe(true); // hidden while playing
+    btn(p, /^Pause$/).click();
+    expect(loop?.hidden).toBe(false);
+    p.visible = false;
+    expect(loop?.hidden).toBe(true);
+    p.visible = true;
+    expect(loop?.hidden).toBe(false);
+    p.root.remove();
+  });
+
+  it("every pattern button is a toggle from the start", () => {
+    const p = make();
+    for (const b of p.root.querySelectorAll(".pat-pick"))
+      expect(b.getAttribute("aria-pressed")).toBe("false");
+    p.root.remove();
+  });
+
   it("switching to another pattern or tab stops playing", async () => {
     const p = make();
     btn(p, /^Stripes/).click();

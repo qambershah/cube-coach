@@ -77,8 +77,8 @@ describe("patterns", () => {
     }
   });
 
-  it("pons asinorum: three colours on every face, mirrored both ways", () => {
-    const c = final("pons-asinorum");
+  it("three-colour mirror: three colours on every face, mirrored both ways", () => {
+    const c = final("three-colour-mirror");
     for (let f = 0; f < 6; f++) {
       const g = face(c, f);
       expect(new Set(g).size).toBe(3);

@@ -61,6 +61,7 @@ export class PatternsPanel {
       const li = el("li");
       const b = el("button", "pat-pick");
       b.type = "button";
+      b.setAttribute("aria-pressed", "false");
       b.append(el("span", "pat-name", p.name), " ", el("span", "pat-blurb", p.blurb));
       b.addEventListener("click", () => {
         this.select(p);
@@ -73,14 +74,18 @@ export class PatternsPanel {
 
   set visible(on: boolean) {
     this.root.hidden = !on;
-    if (!on) this.stop();
+    if (!on) {
+      this.stop();
+      this.loop.clear();
+    } else this.update(); // the loop was cleared when the tab was left
   }
 
+  /** Stops playback; the picture stays as it is (a pause must not make the loop vanish). */
   private stop(): void {
     this.token++;
     this.playing = false;
-    this.loop.clear();
     this.refreshButtons();
+    if (this.data) this.update();
   }
 
   private select(p: Pattern): void {
@@ -190,7 +195,8 @@ export class PatternsPanel {
       );
       this.figure.append(fig);
       const next = d.states[this.pos + 1];
-      if (m && next) {
+      // While playing, the next move starts before a loop turn could finish, so the loop waits for a pause.
+      if (m && next && !this.playing) {
         this.loop.show(
           at,
           m,
@@ -257,6 +263,7 @@ export class PatternsPanel {
     if (!d || this.pos >= d.moves.length) return;
     this.playing = true;
     const my = ++this.token;
+    this.loop.clear();
     this.refreshButtons();
     void this.run(my, d.moves.length);
   }
