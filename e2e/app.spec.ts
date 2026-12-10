@@ -1253,3 +1253,30 @@ test("solve map: separate from the guide, stepping and milestones work, quiz hid
   await expect(map.locator(".sm-mile")).toHaveCount(7);
   expect(problems).toEqual([]);
 });
+
+test("patterns: pick one, step to the end, nothing sticks out at 320px, accessible", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Patterns", exact: true }).click();
+  const panel = page.locator(".patterns");
+  await expect(panel).toBeVisible();
+  await expect(panel.locator(".pat-pick")).toHaveCount(8);
+  await panel.getByRole("button", { name: /^Checkerboard/ }).click();
+  await expect(panel.locator(".pat-moves .mv")).toHaveCount(6);
+  for (let i = 0; i < 6; i++) await panel.getByRole("button", { name: "Forward one move" }).click();
+  await expect(panel.locator(".pat-status")).toContainText("Done: this is the Checkerboard");
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  // The Learn page and its cube are untouched by anything done here.
+  await page.getByRole("button", { name: "Learn", exact: true }).click();
+  await expect(page.locator(".patterns")).toBeHidden();
+  expect(problems).toEqual([]);
+});
