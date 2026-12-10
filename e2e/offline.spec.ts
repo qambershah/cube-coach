@@ -28,6 +28,23 @@ test("installs, then loads and works offline after a reload", async ({ page, con
   expect(problems).toEqual([]);
 });
 
+test("works offline when the host redirects /index.html to / (Cloudflare static assets)", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const site = await deployWithChangedWorker(baseURL ?? "", { redirectIndex: true });
+  try {
+    await page.goto(site.origin + "/");
+    await controlled(page);
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.locator("button.sticker")).toHaveCount(54);
+  } finally {
+    await site.close();
+  }
+});
+
 test("ships sw.js and a precache manifest that excludes the worker itself", async ({ request }) => {
   const res = await request.get("/sw.js");
   expect(res.status()).toBe(200);
@@ -41,19 +58,30 @@ test("ships sw.js and a precache manifest that excludes the worker itself", asyn
 /**
  * A tiny proxy in front of the preview server that serves sw.js with one extra comment line, like a new deploy.
  * (context.route() cannot intercept service worker script fetches, so the test needs a real second origin.)
+ * With `redirectIndex` it also answers /index.html with a 307 to "/", as Cloudflare static assets do.
  */
 async function deployWithChangedWorker(
   upstream: string,
+  { redirectIndex = false } = {},
 ): Promise<{ origin: string; deploy: () => void; close: () => Promise<void> }> {
   let deployed = false;
   const server = createServer((req, res) => {
     void (async () => {
+      if (redirectIndex && req.url === "/index.html") {
+        res.writeHead(307, { Location: "/" }).end();
+        return;
+      }
       const up = await fetch(new URL(req.url ?? "/", upstream));
       const headers = Object.fromEntries(
         [...up.headers].filter(
           ([k]) => !["content-encoding", "content-length", "transfer-encoding"].includes(k),
         ),
       );
+      // Over plain-http localhost, upgrade-insecure-requests would turn the redirect into https://localhost and
+      // fail; in production (https) it changes nothing, so drop it for the redirect test only.
+      const csp = headers["content-security-policy"];
+      if (redirectIndex && csp)
+        headers["content-security-policy"] = csp.replace(/;\s*upgrade-insecure-requests/, "");
       const body = Buffer.from(await up.arrayBuffer());
       const changed =
         deployed && req.url === "/sw.js" ? Buffer.concat([body, Buffer.from("\n//v2")]) : body;
