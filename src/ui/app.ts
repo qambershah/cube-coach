@@ -1,5 +1,6 @@
 import { el } from "./dom.js";
 import { CubeView } from "./cubeview.js";
+import { PatternsPanel } from "./patternspanel.js";
 import { SolveMap } from "./solvemap.js";
 import { LettersPanel } from "./letterspanel.js";
 import { loadLevel, saveLevel } from "./level.js";
@@ -57,6 +58,7 @@ export function mountApp(
     { id: "timer", label: "Timer" },
     { id: "challenge", label: "Challenge" },
     { id: "letters", label: "Letters" },
+    { id: "patterns", label: "Patterns" },
   ].map((m) => {
     const b = el("button", "tab", m.label);
     b.type = "button";
@@ -181,6 +183,7 @@ export function mountApp(
   const challenge = new ChallengePanel(challengeOptions);
   const letters = new LettersPanel();
   const solveMap = new SolveMap();
+  const patterns = new PatternsPanel();
   guide.onQuizChange = () => {
     solveMap.setQuiz(guide.quizActive);
   };
@@ -194,6 +197,7 @@ export function mountApp(
     timer.root,
     challenge.root,
     letters.root,
+    patterns.root,
   );
   const learnParts = [stage, entry, status];
   const setMode = (mode: string): void => {
@@ -208,6 +212,7 @@ export function mountApp(
     timer.visible = mode === "timer";
     challenge.visible = mode === "challenge";
     letters.visible = mode === "letters";
+    patterns.visible = mode === "patterns";
     for (const b of modeButtons) b.setAttribute("aria-pressed", String(b.dataset["mode"] === mode));
   };
   for (const b of modeButtons) {

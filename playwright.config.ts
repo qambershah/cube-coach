@@ -53,6 +53,9 @@ function writeFixture(): string {
 const fixture = writeFixture();
 
 // Uses the Google Chrome already installed on the machine/CI runner (no browser download).
+/** Overridable so two checkouts (or a person and an agent) can run the end-to-end tests at the same time. */
+const PORT = process.env["E2E_PORT"] ?? "4273";
+
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
@@ -60,7 +63,7 @@ export default defineConfig({
   retries: process.env["CI"] ? 1 : 0,
   reporter: process.env["CI"] ? "github" : "list",
   use: {
-    baseURL: "http://localhost:4273",
+    baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
     // Chrome's built-in fake camera, with the permission prompt answered automatically.
     permissions: ["camera"],
@@ -77,8 +80,8 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome" } },
   ],
   webServer: {
-    command: "npm run build && npm run preview -- --port 4273 --strictPort",
-    url: "http://localhost:4273",
+    command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}`,
     reuseExistingServer: false, // never test a stale server left on the port by something else
     timeout: 120_000,
   },
