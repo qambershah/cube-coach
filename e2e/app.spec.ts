@@ -1234,6 +1234,11 @@ test("solve map: separate from the guide, stepping and milestones work, quiz hid
     return parts[parts.length - 1]?.classList.contains("solvemap") ?? false;
   });
   expect(lastIsMap).toBe(true);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const narrow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(narrow).toBeLessThanOrEqual(0);
   await guide.getByLabel("Quiz me: guess each move first").check();
   await expect(map.getByRole("button", { name: "Show the solve anyway" })).toBeVisible();
   await map.getByRole("button", { name: "Show the solve anyway" }).click();

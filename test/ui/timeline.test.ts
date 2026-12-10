@@ -52,7 +52,7 @@ describe("timeline", () => {
     const t = buildTimeline(randomState3(seededRng(11)));
     if (!t) throw new Error("expected a timeline");
     expect(stageAt(t, 0)).toBeGreaterThanOrEqual(1);
-    expect(stageAt(t, t.moves.length)).toBeGreaterThanOrEqual(stageAt(t, 0));
+    expect(stageAt(t, t.moves.length)).toBe(7);
     let last = 0;
     for (let p = 0; p <= t.moves.length; p++) {
       const s = stageAt(t, p);

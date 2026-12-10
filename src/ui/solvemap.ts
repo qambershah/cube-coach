@@ -65,6 +65,9 @@ export class SolveMap {
   private speed = 1;
   private quiz = false;
   private revealed = false;
+  /** A skipped stage the person tapped: shown instead of the stage at the current move. */
+  private viewing: number | null = null;
+  private stripEl = el("ol", "sm-strip");
   private shown = false;
   // built once per timeline
   private gate = el("div", "sm-gate");
@@ -103,6 +106,7 @@ export class SolveMap {
     this.revealed = false;
     if (active) this.stop();
     this.updateGate();
+    if (!active) this.update(); // the page may have been rebuilt while hidden
   }
 
   /** Call whenever the entered cube may have changed. `usable` = a complete, valid 3x3. */
@@ -165,6 +169,7 @@ export class SolveMap {
     this.hereRow = el("p", "sm-here");
 
     const strip = el("ol", "sm-strip");
+    this.stripEl = strip;
     strip.setAttribute("aria-label", "Milestones");
     tl.stages.forEach((s) => {
       const li = el("li");
@@ -172,7 +177,11 @@ export class SolveMap {
       b.type = "button";
       b.append(el("span", "sm-num", String(s.stage)), " ", el("span", "sm-name", s.title));
       b.addEventListener("click", () => {
-        this.goTo(s.start);
+        this.manual(s.start, false);
+        if (s.end === s.start) {
+          this.viewing = s.stage;
+          this.update();
+        }
       });
       this.strip.push(b);
       li.append(b);
@@ -191,13 +200,13 @@ export class SolveMap {
       this.jumpMilestone(-1);
     });
     mk("back", "Back one move", () => {
-      this.goTo(this.pos - 1);
+      this.manual(this.pos - 1, true);
     });
     mk("play", "Play", () => {
       this.togglePlay();
     });
     mk("fwd", "Forward one move", () => {
-      this.goTo(this.pos + 1);
+      this.manual(this.pos + 1, true);
     });
     mk("nextMile", "Next milestone", () => {
       this.jumpMilestone(1);
@@ -218,16 +227,18 @@ export class SolveMap {
     this.scrub = el("input", "sm-scrub");
     this.scrub.type = "range";
     this.scrub.min = "0";
+    this.scrub.setAttribute("aria-orientation", "horizontal");
     this.scrub.max = String(tl.moves.length);
     this.scrub.setAttribute("aria-label", "Position in the solve");
     this.scrub.addEventListener("input", () => {
-      this.goTo(Number(this.scrub.value));
+      this.manual(Number(this.scrub.value), false);
     });
 
     const go = el("button", "action", "Go to my cube");
     go.type = "button";
     go.addEventListener("click", () => {
-      this.goTo(this.here);
+      this.manual(this.here, true);
+      this.scrub.focus(); // this button hides itself once you are there
     });
     this.buttons["here"] = go;
     this.hereRow.append(go);
@@ -258,7 +269,7 @@ export class SolveMap {
       this.revealed = true;
       this.updateGate();
       this.update();
-      b.remove();
+      this.strip[0]?.focus(); // the button that was pressed is gone
     });
     this.gate.append(
       el(
@@ -271,8 +282,10 @@ export class SolveMap {
   }
 
   private stageNow(tl: Timeline): TimelineStage {
-    const n = stageAt(tl, this.pos);
-    return tl.stages[n - 1] ?? tl.stages[0] ?? ({} as TimelineStage);
+    const n = this.viewing ?? stageAt(tl, this.pos);
+    const stage = tl.stages[n - 1];
+    if (!stage) throw new Error("timeline has no such stage");
+    return stage;
   }
 
   private update(): void {
@@ -281,15 +294,17 @@ export class SolveMap {
     const pos = this.pos;
     const total = tl.moves.length;
     const cur = this.stageNow(tl);
-    const doneStages = tl.stages.filter((s) => s.end <= pos && s.end > s.start).length;
+    const doneStages = tl.stages.filter((s) => s.end <= pos).length;
 
     this.strip.forEach((b, i) => {
       const s = tl.stages[i];
       if (!s) return;
       const state = s.end <= pos ? "done" : s.stage === cur.stage ? "current" : "todo";
       b.dataset["state"] = state;
-      if (state === "current") b.setAttribute("aria-current", "step");
-      else b.removeAttribute("aria-current");
+      if (state === "current") {
+        b.setAttribute("aria-current", "step");
+        this.stripEl.scrollLeft = Math.max(0, b.offsetLeft - 8); // keep it in view on a narrow screen
+      } else b.removeAttribute("aria-current");
       const empty = s.end === s.start;
       b.setAttribute(
         "aria-label",
@@ -301,7 +316,16 @@ export class SolveMap {
     const justFinished = tl.stages.find((s) => s.end === pos && s.end > s.start);
     const at = tl.states[pos];
     const card: HTMLElement[] = [];
-    if (pos >= total) {
+    if (this.viewing !== null && cur.end === cur.start) {
+      card.push(
+        el("h3", "sm-title", `Stage ${String(cur.stage)}: ${cur.title}`),
+        el(
+          "p",
+          undefined,
+          `This stage needs no moves on your cube. ${cur.goal}${cur.stage === 5 ? " If the top layer needs a turn to line them up, that is the first move of the next stage." : ""}`,
+        ),
+      );
+    } else if (pos >= total) {
       card.push(
         el("h3", "sm-title", "Solved"),
         el("p", "sm-banner", "Milestone: the cube is solved. Every stage is done."),
@@ -323,8 +347,7 @@ export class SolveMap {
           `${pos === cur.start ? "Coming up" : "Goal"}: ${cur.goal}${next ? ` Then: ${next.goal}` : ""}`,
         ),
       );
-      const here = at ? stageProgressText(cur, pos) : "";
-      if (here) card.push(el("p", undefined, here));
+      card.push(el("p", undefined, stageProgressText(cur, pos)));
       if (cur.cases.length > 0)
         card.push(
           el(
@@ -348,7 +371,11 @@ export class SolveMap {
             : `Your cube before move ${String(pos + 1)} of ${String(total)}`,
           arrowFor(m),
         ),
-        el("figcaption", undefined, `Move ${String(Math.min(pos + 1, total))} of ${String(total)}`),
+        el(
+          "figcaption",
+          undefined,
+          pos >= total ? "Solved" : `Next: move ${String(pos + 1)} of ${String(total)}`,
+        ),
       );
       this.figure.append(fig);
       const nextState = tl.states[pos + 1];
@@ -376,7 +403,7 @@ export class SolveMap {
     this.scrub.value = String(pos);
     this.scrub.setAttribute(
       "aria-valuetext",
-      `Move ${String(pos)} of ${String(total)}, stage ${String(cur.stage)}, ${String(doneStages)} of 7 milestones done`,
+      `${String(pos)} of ${String(total)} moves done, stage ${String(cur.stage)}, ${String(doneStages)} of 7 milestones done`,
     );
     const hereStage = stageAt(tl, this.here);
     this.hereRow.hidden = this.here === pos;
@@ -404,22 +431,33 @@ export class SolveMap {
     set("play", this.pos >= total && !this.playing);
     const play = this.buttons["play"];
     if (play) play.textContent = this.playing ? "Pause" : "Play";
+    const active = document.activeElement;
+    if (active instanceof HTMLButtonElement && active.disabled && this.root.contains(active))
+      this.scrub.focus(); // a button that just switched itself off must not strand the keyboard
   }
 
   // ---- moving around ----
 
-  private goTo(to: number): void {
+  /** A move made by the person: it also stops playback, which would otherwise carry on from the new place. */
+  private manual(to: number, say: boolean): void {
+    if (this.playing) this.stop();
+    this.goTo(to, say);
+  }
+
+  /** `say`: also read out the move (milestones and the end are always read out). */
+  private goTo(to: number, say = true): void {
     const tl = this.tl;
     if (!tl) return;
+    this.viewing = null;
     this.pos = Math.max(0, Math.min(tl.moves.length, to));
     this.update();
     const done = tl.stages.find((s) => s.end === this.pos && s.end > s.start);
     const s = this.stageNow(tl);
-    this.live.textContent = done
-      ? `Milestone: ${done.title} is done. ${String(done.after.done)} of ${String(done.after.total)} ${done.after.noun}.`
-      : this.pos >= tl.moves.length
-        ? "The cube is solved."
-        : `Move ${String(this.pos + 1)} of ${String(tl.moves.length)}, stage ${String(s.stage)}: ${s.title}.`;
+    if (done)
+      this.live.textContent = `Milestone: ${done.title} is done. ${String(done.after.done)} of ${String(done.after.total)} ${done.after.noun}.`;
+    else if (this.pos >= tl.moves.length) this.live.textContent = "The cube is solved.";
+    else if (say)
+      this.live.textContent = `Move ${String(this.pos + 1)} of ${String(tl.moves.length)}, stage ${String(s.stage)}: ${s.title}.`;
   }
 
   private jumpMilestone(dir: 1 | -1): void {
@@ -430,7 +468,7 @@ export class SolveMap {
     ].sort((a, b) => a - b);
     const to =
       dir > 0 ? marks.find((m) => m > this.pos) : [...marks].reverse().find((m) => m < this.pos);
-    this.goTo(to ?? (dir > 0 ? tl.moves.length : 0));
+    this.manual(to ?? (dir > 0 ? tl.moves.length : 0), false);
   }
 
   private togglePlay(): void {
@@ -453,7 +491,7 @@ export class SolveMap {
         setTimeout(resolve, this.options.ms?.(this.speed) ?? SPEEDS[this.speed]?.ms ?? 1100);
       });
       if (my !== this.token) return;
-      this.goTo(this.pos + 1);
+      this.goTo(this.pos + 1, false); // only milestones are read out while playing
       if (tl.stages.some((s) => s.end === this.pos && s.end > s.start)) break;
     }
     if (my === this.token) {

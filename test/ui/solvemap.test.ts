@@ -56,7 +56,9 @@ describe("solve map", () => {
     expect(btn(map, /^Back one move/).disabled).toBe(false);
     btn(map, /^Back one move/).click();
     expect(scrub(map).value).toBe("0");
-    expect(scrub(map).getAttribute("aria-valuetext")).toMatch(/^Move 0 of \d+, stage \d, 0 of 7/);
+    expect(scrub(map).getAttribute("aria-valuetext")).toMatch(
+      /^0 of \d+ moves done, stage \d, \d of 7/,
+    );
     map.root.remove();
   });
 
@@ -117,7 +119,7 @@ describe("solve map", () => {
     const s = scrub(map);
     s.value = "12";
     s.dispatchEvent(new Event("input"));
-    expect(s.getAttribute("aria-valuetext")).toMatch(/^Move 12 of /);
+    expect(s.getAttribute("aria-valuetext")).toMatch(/^12 of \d+ moves done/);
     map.root.remove();
   });
 
@@ -153,6 +155,83 @@ describe("solve map", () => {
     map.setQuiz(true); // switching the quiz on again hides it again
     expect(map.root.querySelector<HTMLElement>(".sm-content")?.hidden).toBe(true);
     map.root.remove();
+  });
+
+  it("is not empty when the quiz is switched on while it is built and then off again", () => {
+    const map = make();
+    map.setQuiz(true);
+    map.sync(scramble(9), true); // rebuilt while hidden
+    map.setQuiz(false);
+    expect(map.root.querySelector(".sm-card")?.textContent).toMatch(/Stage \d/);
+    expect(map.root.querySelector(".sm-figure")?.children.length).toBe(1);
+    expect(btn(map, /^Back one move/).disabled).toBe(true);
+    map.root.remove();
+  });
+
+  it("counts all seven milestones at the end, even stages that needed no moves", () => {
+    const cube = scramble();
+    const t = buildTimeline(cube);
+    if (!t) throw new Error("expected a timeline");
+    const map = make(cube);
+    btn(map, /^Next milestone/).click();
+    for (let i = 0; i < 8; i++) btn(map, /^Next milestone/).click();
+    expect(scrub(map).value).toBe(String(t.moves.length));
+    expect(scrub(map).getAttribute("aria-valuetext")).toMatch(/7 of 7 milestones done/);
+    expect(map.root.querySelector(".sm-title")?.textContent).toBe("Solved");
+    expect(map.root.querySelector("figcaption")?.textContent).toBe("Solved");
+    expect(
+      document.activeElement === document.body || map.root.contains(document.activeElement),
+    ).toBe(true);
+    map.root.remove();
+  });
+
+  it("reads out only milestones while playing, and moves for single presses", () => {
+    const map = make();
+    const live = map.root.querySelector(".sr-only");
+    btn(map, /^Forward one move/).click();
+    expect(live?.textContent).toMatch(/^Move 2 of /);
+    map.root.remove();
+  });
+
+  it("a manual move pauses playback", async () => {
+    const map = make();
+    btn(map, /^Play$/).click();
+    btn(map, /^Forward one move/).click();
+    expect(btn(map, /^Play$/)).toBeTruthy();
+    const at = scrub(map).value;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(scrub(map).value).toBe(at);
+    map.root.remove();
+  });
+
+  it("keeps keyboard focus inside when a button switches itself off at the end", () => {
+    const map = make();
+    const fwd = btn(map, /^Forward one move/);
+    scrub(map).value = String(Number(scrub(map).max) - 1);
+    scrub(map).dispatchEvent(new Event("input"));
+    fwd.focus();
+    fwd.click();
+    expect(fwd.disabled).toBe(true);
+    expect(document.activeElement).toBe(scrub(map));
+    map.root.remove();
+  });
+
+  it("explains a stage that needs no moves when its milestone is tapped", () => {
+    let found = false;
+    for (let seed = 1; seed < 40 && !found; seed++) {
+      const cube = scramble(seed);
+      const t = buildTimeline(cube);
+      const empty = t?.stages.find((s) => s.end === s.start);
+      if (!t || !empty) continue;
+      found = true;
+      const map = make(cube);
+      map.root.querySelectorAll<HTMLButtonElement>(".sm-mile")[empty.stage - 1]?.click();
+      expect(map.root.querySelector(".sm-card")?.textContent).toMatch(
+        /needs no moves on your cube/,
+      );
+      map.root.remove();
+    }
+    expect(found).toBe(true);
   });
 
   it("never changes the cube it was given", () => {

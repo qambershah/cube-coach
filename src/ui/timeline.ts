@@ -86,7 +86,8 @@ export function buildTimeline(cube: Cube): Timeline | null {
 
 /** Which stage a position belongs to: the one whose moves contain it (a finished solve counts as the last). */
 export function stageAt(t: Timeline, pos: number): number {
-  const at = Math.min(pos, t.moves.length - 1);
+  if (pos >= t.moves.length) return t.stages.length;
+  const at = pos;
   const hit = t.stages.find((s) => s.start <= at && at < s.end);
   return hit?.stage ?? t.stages.length;
 }
