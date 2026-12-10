@@ -20,6 +20,8 @@ describe("public/_headers", () => {
   it("serves the worker and the app shell revalidated, so a deploy is noticed", () => {
     expect(rule("/sw.js")).toContain("Cache-Control: no-cache");
     expect(rule("/index.html")).toContain("Cache-Control: no-cache");
+    // The shell is requested as "/" (Cloudflare redirects /index.html there), and rules match the request path.
+    expect(rule("/")).toContain("Cache-Control: no-cache");
   });
   it("lets the worker and manifest load under the CSP, still same-origin only", () => {
     const csp = rule("/*").find((l) => l.startsWith("Content-Security-Policy")) ?? "";

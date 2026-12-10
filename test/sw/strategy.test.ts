@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildPrecache, hashString, isPrecachable } from "../../src/sw/precache.js";
-import { cacheName, isSkipWaiting, route, staleCaches } from "../../src/sw/strategy.js";
+import {
+  OFFLINE_SHELL,
+  cacheName,
+  isSkipWaiting,
+  route,
+  staleCaches,
+} from "../../src/sw/strategy.js";
 
 const ORIGIN = "https://cube.example";
 const PRE = new Set(["/", "/index.html", "/manifest.webmanifest", "/assets/app-1.js"]);
@@ -71,6 +77,10 @@ describe("buildPrecache", () => {
     expect(buildPrecache(files).urls).toEqual(["/", "/assets/app-1.js", "/index.html"]);
     expect(isPrecachable("/icon-192.png")).toBe(true);
     expect(isPrecachable("/sw.js")).toBe(false);
+  });
+  it("precaches the offline shell under '/', not only '/index.html' (Cloudflare redirects that one)", () => {
+    expect(OFFLINE_SHELL).toBe("/");
+    expect(buildPrecache(files).urls).toContain(OFFLINE_SHELL);
   });
   it("version is stable regardless of order and ignores excluded files", () => {
     const a = buildPrecache(files).version;

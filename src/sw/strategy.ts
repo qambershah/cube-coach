@@ -39,8 +39,12 @@ export function route(req: RequestInfo, origin: string, precached: ReadonlySet<s
   return "ignore";
 }
 
-/** The cache key to serve a navigation from when offline: always the app shell (it is a single-page app). */
-export const OFFLINE_SHELL = "/index.html";
+/**
+ * The cache key to serve a navigation from when offline: always the app shell (it is a single-page app).
+ * "/" rather than "/index.html": Cloudflare static assets redirect /index.html to /, so the copy cached under
+ * /index.html is a redirected response, which the browser refuses as the answer to a navigation.
+ */
+export const OFFLINE_SHELL = "/";
 
 /** True for a message that asks a waiting worker to take over. Only the update banner sends it. */
 export function isSkipWaiting(data: unknown): boolean {

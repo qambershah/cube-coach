@@ -47,7 +47,8 @@ async function navigation(req: Request): Promise<Response> {
     return await fetch(req);
   } catch (err) {
     const shell = await (await caches.open(NAME)).match(OFFLINE_SHELL, { ignoreVary: true });
-    if (shell) return shell;
+    // A redirected response cannot answer a navigation; rebuild it as a plain one just in case.
+    if (shell) return shell.redirected ? new Response(shell.body, shell) : shell;
     throw err;
   }
 }
