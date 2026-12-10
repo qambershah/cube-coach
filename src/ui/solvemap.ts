@@ -146,6 +146,7 @@ export class SolveMap {
       return;
     }
     this.tl = buildTimeline(this.cube);
+    this.viewing = null;
     this.pos = 0;
     this.here = 0;
     if (!this.tl) {
@@ -181,6 +182,7 @@ export class SolveMap {
         if (s.end === s.start) {
           this.viewing = s.stage;
           this.update();
+          this.live.textContent = `Stage ${String(s.stage)}, ${s.title}, needs no moves on your cube.`;
         }
       });
       this.strip.push(b);
@@ -299,11 +301,16 @@ export class SolveMap {
     this.strip.forEach((b, i) => {
       const s = tl.stages[i];
       if (!s) return;
-      const state = s.end <= pos ? "done" : s.stage === cur.stage ? "current" : "todo";
+      const state =
+        this.viewing === s.stage || (this.viewing === null && s.stage === cur.stage && s.end > pos)
+          ? "current"
+          : s.end <= pos
+            ? "done"
+            : "todo";
       b.dataset["state"] = state;
       if (state === "current") {
         b.setAttribute("aria-current", "step");
-        this.stripEl.scrollLeft = Math.max(0, b.offsetLeft - 8); // keep it in view on a narrow screen
+        this.stripEl.scrollLeft = Math.max(0, b.offsetLeft - this.stripEl.offsetLeft - 8); // keep it in view on a narrow screen
       } else b.removeAttribute("aria-current");
       const empty = s.end === s.start;
       b.setAttribute(

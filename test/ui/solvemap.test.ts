@@ -234,6 +234,26 @@ describe("solve map", () => {
     expect(found).toBe(true);
   });
 
+  it("a tapped skipped stage is the current milestone, and is forgotten when the solve is rebuilt", () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const cube = scramble(seed);
+      const t = buildTimeline(cube);
+      const empty = t?.stages.find((s) => s.end === s.start);
+      if (!t || !empty) continue;
+      const map = make(cube);
+      const button = map.root.querySelectorAll<HTMLButtonElement>(".sm-mile")[empty.stage - 1];
+      button?.click();
+      expect(button?.getAttribute("aria-current")).toBe("step");
+      expect(map.root.querySelector(".sr-only")?.textContent).toMatch(/needs no moves/);
+      map.sync(scramble(seed + 100), true); // off the path: a new solve
+      expect(map.root.querySelector(".sm-card")?.textContent).not.toMatch(/needs no moves/);
+      expect(scrub(map).value).toBe("0");
+      map.root.remove();
+      return;
+    }
+    throw new Error("no cube with a skipped stage found");
+  });
+
   it("never changes the cube it was given", () => {
     const cube = scramble();
     const before = [...cube.f];

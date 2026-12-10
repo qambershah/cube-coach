@@ -1241,6 +1241,12 @@ test("solve map: separate from the guide, stepping and milestones work, quiz hid
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(narrow).toBeLessThanOrEqual(0);
+  const inside = await page.evaluate(() => {
+    const strip = document.querySelector(".sm-strip")?.getBoundingClientRect();
+    const cur = document.querySelector('.sm-mile[aria-current="step"]')?.getBoundingClientRect();
+    return !!strip && !!cur && cur.left >= strip.left - 1 && cur.right <= strip.right + 1;
+  });
+  expect(inside).toBe(true);
   await guide.getByLabel("Quiz me: guess each move first").check();
   await expect(map.getByRole("button", { name: "Show the solve anyway" })).toBeVisible();
   await map.getByRole("button", { name: "Show the solve anyway" }).click();
