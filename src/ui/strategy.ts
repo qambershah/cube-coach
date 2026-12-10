@@ -408,3 +408,15 @@ function homeWords(c: Cube, it: Item): string {
     ? `between the ${names.join(" and ")} centres`
     : `at the corner where the ${join(names)} centres meet`;
 }
+
+/** How much of a stage's job is done on this cube, e.g. 3 of 4 "white edges in place". */
+export function stageProgress(
+  cube: Cube,
+  stage: number,
+): { done: number; total: number; noun: string } {
+  // The solver turns the yellow layer to its best position before it works on stages 5 and 6, so those are
+  // judged the same way (the turn itself is the first move of the next step, not a stage of its own).
+  const c = stage === 5 || stage === 6 ? alignedByEdges(cube) : cube;
+  const list = items(stage);
+  return { done: list.filter((it) => it.ok(c)).length, total: list.length, noun: stageNoun(stage) };
+}

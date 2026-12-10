@@ -1,5 +1,6 @@
 import { el } from "./dom.js";
 import { CubeView } from "./cubeview.js";
+import { SolveMap } from "./solvemap.js";
 import { LettersPanel } from "./letterspanel.js";
 import { loadLevel, saveLevel } from "./level.js";
 import { LoopPreview } from "./looppreview.js";
@@ -179,8 +180,21 @@ export function mountApp(
   const timer = new TimerPanel(timerOptions);
   const challenge = new ChallengePanel(challengeOptions);
   const letters = new LettersPanel();
+  const solveMap = new SolveMap();
+  guide.onQuizChange = () => {
+    solveMap.setQuiz(guide.quizActive);
+  };
   const main = el("main", "layout");
-  main.append(stage, guide.root, entry, status, timer.root, challenge.root, letters.root);
+  main.append(
+    stage,
+    guide.root,
+    entry,
+    status,
+    solveMap.root,
+    timer.root,
+    challenge.root,
+    letters.root,
+  );
   const learnParts = [stage, entry, status];
   const setMode = (mode: string): void => {
     const learn = mode === "learn";
@@ -189,6 +203,7 @@ export function mountApp(
     if (!learn) guide.root.hidden = true;
     else guide.refreshVisibility();
     sizeLabel.hidden = !learn;
+    solveMap.visible = learn;
     if (!learn && scan.isOpen) scan.close(); // never leave the camera on behind the timer
     timer.visible = mode === "timer";
     challenge.visible = mode === "challenge";
@@ -232,6 +247,7 @@ export function mountApp(
         : "";
     if (scan.isOpen && (!canScan || scan.n !== cube.n)) scan.close(); // the size changed during a scan
     guide.sync(cube, st.kind === "ok" && cube.n === 3);
+    solveMap.sync(cube, st.kind === "ok" && cube.n === 3);
     cubeView.render(guide.shown ?? cube, marks, guide.focus);
     net.render(cube, marks, guide.focus);
     const counts = colourCounts(cube);

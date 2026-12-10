@@ -287,6 +287,12 @@ export class GuidePanel {
   private introEl: HTMLElement | null = null;
   /** "Quiz me": guess each move before it is shown. Lasts for this visit only. */
   private quizOn = false;
+  /** Told when the quiz is switched on or off, so other panels (the solve map) can hide what would spoil it. */
+  onQuizChange: (() => void) | null = null;
+
+  get quizActive(): boolean {
+    return this.quizOn;
+  }
   /** Moves of this step already guessed right, and the wrong guesses for the move being asked about. */
   private answered = new Set<number>();
   private missed = new Set<number>();
@@ -333,6 +339,7 @@ export class GuidePanel {
           : "Quiz off. Every move is shown.",
       );
       this.refresh();
+      this.onQuizChange?.();
     });
     row.append(box, " Quiz me: guess each move first");
     return row;
