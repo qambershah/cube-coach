@@ -1,5 +1,5 @@
 // Fails the build if the output could not run under our strict CSP (no inline script/style/handlers).
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const dist = new URL("../dist/", import.meta.url).pathname;
@@ -19,6 +19,33 @@ for (const f of readdirSync(join(dist, "assets"))) {
     )
   )
     problems.push(`${f}: html/eval sink`);
+}
+
+// Offline support: the worker and its precache manifest must exist and agree with what was built.
+if (!existsSync(join(dist, "sw.js"))) problems.push("sw.js missing");
+else {
+  const sw = readFileSync(join(dist, "sw.js"), "utf8");
+  if (/\bimportScripts\b|\beval\(|new Function\(/.test(sw))
+    problems.push("sw.js: importScripts/eval");
+  if (/skipWaiting\(\)/.test(sw) && !/SKIP_WAITING/.test(sw))
+    problems.push("sw.js: skipWaiting without the update prompt");
+}
+if (!existsSync(join(dist, "precache-manifest.json")))
+  problems.push("precache-manifest.json missing");
+else {
+  const manifest = JSON.parse(readFileSync(join(dist, "precache-manifest.json"), "utf8"));
+  const urls = manifest.urls ?? [];
+  if (!manifest.version || urls.length === 0) problems.push("precache manifest empty");
+  for (const required of ["/", "/index.html", "/manifest.webmanifest"])
+    if (!urls.includes(required)) problems.push(`precache lacks ${required}`);
+  for (const u of urls) {
+    if (u !== "/" && !existsSync(join(dist, u))) problems.push(`precache lists missing file ${u}`);
+  }
+  if (urls.some((u) => u.endsWith(".map") || u === "/sw.js"))
+    problems.push("precache includes sw.js or a source map");
+  const sw = existsSync(join(dist, "sw.js")) ? readFileSync(join(dist, "sw.js"), "utf8") : "";
+  if (manifest.version && !sw.includes(manifest.version))
+    problems.push("sw.js does not embed the manifest version");
 }
 if (problems.length > 0) {
   console.error("dist check failed:\n - " + problems.join("\n - "));
