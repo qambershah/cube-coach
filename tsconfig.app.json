@@ -6,5 +6,5 @@
     "tsBuildInfoFile": "node_modules/.tmp/app.tsbuildinfo"
   },
   "include": ["src"],
-  "exclude": ["src/core"]
+  "exclude": ["src/core", "src/sw"]
 }
