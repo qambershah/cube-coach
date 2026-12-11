@@ -1434,3 +1434,30 @@ select:focus-visible {
 }
 
 /* ---- "Update available" banner (service worker) ---- */
+
+.pat-try,
+.pat-look {
+  margin: 0.75rem 0;
+}
+.pat-confirm {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pat-confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.pat-look summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.status:focus:not(:focus-visible) {
+  outline: none;
+}

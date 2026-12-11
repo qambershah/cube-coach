@@ -1,4 +1,4 @@
-import { format, solved } from "../core/index.js";
+import { format, solved, type Cube } from "../core/index.js";
 import { el } from "./dom.js";
 import { LoopPreview } from "./looppreview.js";
 import { arrowFor, miniNet } from "./mininet.js";
@@ -15,6 +15,10 @@ export interface PatternsOptions {
   /** Pause between moves while playing (tests pass 0). */
   readonly ms?: (speed: number) => number;
   readonly loop?: LoopPreview;
+  /** Hands the pattern's cube over to be solved on the Learn page (the app decides how). */
+  readonly onTry?: (cube: Cube, name: string) => void;
+  /** True when the cube already entered would be lost, so we ask first. */
+  readonly needsConfirm?: () => boolean;
 }
 
 /**
@@ -40,6 +44,7 @@ export class PatternsPanel {
   private figure = el("div", "pat-figure");
   private movesEl = el("p", "pat-moves");
   private status = el("p", "pat-status");
+  private confirmEl: HTMLElement | null = null;
 
   constructor(private readonly options: PatternsOptions = {}) {
     this.loop = options.loop ?? new LoopPreview();
@@ -76,6 +81,7 @@ export class PatternsPanel {
     this.root.hidden = !on;
     if (!on) {
       this.stop();
+      if (this.confirmEl) this.confirmEl.hidden = true;
       this.loop.clear();
     } else this.update(); // the loop was cleared when the tab was left
   }
@@ -113,6 +119,60 @@ export class PatternsPanel {
     for (const line of wordsFor(solved(3), this.data.moves).lines)
       ol.append(el("li", undefined, line));
     words.append(ol);
+
+    const tryRow = el("div", "pat-try");
+    const tryBtn = el("button", "action", "Try to solve this pattern");
+    tryBtn.type = "button";
+    const confirm = el("div", "pat-confirm");
+    confirm.hidden = true;
+    this.confirmEl = confirm;
+    confirm.setAttribute("role", "group");
+    confirm.setAttribute("aria-label", "Replace your cube?");
+    const hand = (): void => {
+      const end = this.data?.states[this.data.states.length - 1];
+      if (end) this.options.onTry?.(end, p.name);
+    };
+    const yes = el("button", "action", "Yes, replace my cube");
+    yes.type = "button";
+    const no = el("button", "action", "Keep my cube");
+    no.type = "button";
+    yes.addEventListener("click", () => {
+      confirm.hidden = true;
+      hand();
+    });
+    no.addEventListener("click", () => {
+      confirm.hidden = true;
+      tryBtn.focus();
+    });
+    confirm.append(
+      el(
+        "p",
+        undefined,
+        "This puts the pattern on the Learn page, in place of the cube you entered there. You can put your cube back from the Learn page, but only until you reload the page.",
+      ),
+      yes,
+      no,
+    );
+    tryBtn.addEventListener("click", () => {
+      this.stop();
+      if (this.options.needsConfirm?.() ?? false) {
+        confirm.hidden = false;
+        no.focus();
+      } else hand();
+    });
+    tryRow.append(
+      tryBtn,
+      el(
+        "p",
+        "hint",
+        "Solve it with the same coaching as on the Learn page: the steps, hints, Quiz me and the Solve map.",
+      ),
+      confirm,
+    );
+
+    const look = el("details", "pat-look");
+    look.open = true;
+    look.append(el("summary", undefined, "What to look for"), el("p", undefined, p.look));
 
     const controls = el("div", "pat-controls");
     const mk = (key: string, label: string, onClick: () => void): void => {
@@ -159,6 +219,7 @@ export class PatternsPanel {
     this.view.replaceChildren(
       el("h3", "pat-h", p.name),
       el("p", undefined, p.blurb),
+      look,
       this.status,
       this.figure,
       this.loop.root,
@@ -166,6 +227,7 @@ export class PatternsPanel {
       controls,
       this.scrub,
       words,
+      tryRow,
     );
   }
 
