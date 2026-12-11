@@ -12,6 +12,7 @@ import {
   Store,
   clearAll,
   exampleState,
+  filledCount,
   initialState,
   paint,
   resize,
@@ -19,7 +20,7 @@ import {
   select,
   solvedState,
 } from "./store.js";
-import { colourCounts, type Cube } from "../core/index.js";
+import { colourCounts, isSolved, type Cube } from "../core/index.js";
 import { GuidePanel } from "./guidepanel.js";
 import { ChallengePanel, type ChallengeOptions } from "./challengepanel.js";
 import { TimerPanel, type TimerOptions } from "./timerpanel.js";
@@ -183,7 +184,37 @@ export function mountApp(
   const challenge = new ChallengePanel(challengeOptions);
   const letters = new LettersPanel();
   const solveMap = new SolveMap();
-  const patterns = new PatternsPanel();
+  /** The cube that was on the Learn page before a pattern replaced it, so it can be put back. */
+  let stashed: Cube | null = null;
+  const restore = el("button", "action", "Put my earlier cube back");
+  restore.type = "button";
+  restore.hidden = true;
+  const showCube = (cube: Cube): void => {
+    sizeSelect.value = String(cube.n);
+    store.update((s) => ({ ...s, cube, doubt: new Set() }));
+  };
+  restore.addEventListener("click", () => {
+    if (!stashed) return;
+    const back = stashed;
+    stashed = null;
+    restore.hidden = true;
+    showCube(back);
+    camera.focus();
+  });
+  actions.append(restore);
+  const patterns = new PatternsPanel({
+    needsConfirm: () => filledCount(store.state.cube) > 0 && !isSolved(store.state.cube),
+    onTry: (cube) => {
+      const cur = store.state.cube;
+      if (filledCount(cur) > 0 && !isSolved(cur)) {
+        stashed = cur;
+        restore.hidden = false;
+      }
+      showCube(cube);
+      setMode("learn");
+      guide.root.scrollIntoView({ block: "start" });
+    },
+  });
   guide.onQuizChange = () => {
     solveMap.setQuiz(guide.quizActive);
   };
