@@ -229,7 +229,7 @@ export function mountApp(
     onTry: (cube) => {
       if (hasWork(real)) {
         stash.push(real); // a stack, so trying pattern after pattern never loses an earlier cube
-        if (stash.length > 5) stash.shift();
+        if (stash.length > 5) stash.splice(1, 1); // keep the cube you entered first
         restore.hidden = false;
       }
       handed = cube;
