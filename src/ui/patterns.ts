@@ -5,7 +5,7 @@ export interface Pattern {
   readonly id: string;
   readonly name: string;
   readonly blurb: string;
-  /** What to look for on your own cube, and why it comes out that way. Every claim is checked in the tests. */
+  /** What to look for on your own cube, and why it comes out that way. The facts here were checked by hand against the real final states; the tests pin each pattern's structure. */
   readonly look: string;
   /** Moves in the usual letters, e.g. "R2 L2 U2 D2 F2 B2". */
   readonly moves: string;
@@ -27,7 +27,7 @@ export const PATTERNS: readonly Pattern[] = [
   {
     id: "six-spots",
     name: "Six spots",
-    look: "Opposite faces are turned in opposite directions, in pairs: U with D', R with L', F with B'. Check each face: the centre is one colour and all eight stickers around it are one other colour, like a dot on a square.",
+    look: "Opposite faces are turned together, the same way in space: U with D' (both clockwise as seen from above), R with L', F with B'. Check each face: the centre is one colour and all eight stickers around it are one other colour, like a dot on a square.",
     blurb: "Each centre sits in a ring of one other colour, like a dot on every face.",
     moves: "U D' R L' F B' U D'",
   },
@@ -69,7 +69,7 @@ export const PATTERNS: readonly Pattern[] = [
   {
     id: "superflip",
     name: "Superflip",
-    look: "Every corner is solved and every edge is in its own place, but every edge is flipped, so each shows its two colours the wrong way round. It takes 20 moves, the most any position on a 3 by 3 ever needs.",
+    look: "Every corner is solved and every edge is in its own place, but every edge is flipped, so each shows its two colours the wrong way round. It takes 20 moves (counting a half turn as one move), the most any position on a 3 by 3 ever needs.",
     blurb:
       "Every piece is in its place, but every edge is flipped. One of the hardest-to-reach looks.",
     moves: "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2",

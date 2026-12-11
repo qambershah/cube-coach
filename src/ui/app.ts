@@ -12,15 +12,15 @@ import {
   Store,
   clearAll,
   exampleState,
-  filledCount,
   initialState,
+  isCentre,
   paint,
   resize,
   scanned,
   select,
   solvedState,
 } from "./store.js";
-import { colourCounts, isSolved, type Cube } from "../core/index.js";
+import { EMPTY, colourCounts, isSolved, type Cube } from "../core/index.js";
 import { GuidePanel } from "./guidepanel.js";
 import { ChallengePanel, type ChallengeOptions } from "./challengepanel.js";
 import { TimerPanel, type TimerOptions } from "./timerpanel.js";
@@ -186,6 +186,15 @@ export function mountApp(
   const solveMap = new SolveMap();
   /** The cube that was on the Learn page before a pattern replaced it, so it can be put back. */
   let stashed: Cube | null = null;
+  /** The pattern cube we last handed over: while it is still the cube on screen, nothing of the user's is at risk. */
+  let handed: Cube | null = null;
+  /** The user's real cube: while "Previous step" is showing an earlier state, the store holds that state instead. */
+  let real = store.state.cube;
+  store.subscribe((s) => {
+    if (!guide.undoPending) real = s.cube;
+  });
+  const hasWork = (c: Cube): boolean =>
+    c !== handed && !isSolved(c) && c.f.some((v, i) => v !== EMPTY && !isCentre(c.n, i));
   const restore = el("button", "action", "Put my earlier cube back");
   restore.type = "button";
   restore.hidden = true;
@@ -193,28 +202,41 @@ export function mountApp(
     sizeSelect.value = String(cube.n);
     store.update((s) => ({ ...s, cube, doubt: new Set() }));
   };
+  const resetRestore = (): void => {
+    restore.textContent = "Put my earlier cube back";
+  };
+  restore.addEventListener("blur", resetRestore);
   restore.addEventListener("click", () => {
     if (!stashed) return;
+    // The cube on screen may hold moves made on the pattern: ask once before replacing it.
+    if (store.state.cube !== handed && restore.textContent === "Put my earlier cube back") {
+      restore.textContent = "Press again to replace what is on screen";
+      return;
+    }
     const back = stashed;
     stashed = null;
+    handed = null;
     restore.hidden = true;
+    resetRestore();
     showCube(back);
     camera.focus();
   });
   actions.append(restore);
   const patterns = new PatternsPanel({
-    needsConfirm: () => filledCount(store.state.cube) > 0 && !isSolved(store.state.cube),
+    needsConfirm: () => hasWork(real),
     onTry: (cube) => {
-      const cur = store.state.cube;
-      if (filledCount(cur) > 0 && !isSolved(cur)) {
-        stashed = cur;
+      if (hasWork(real)) {
+        stashed = real;
         restore.hidden = false;
       }
+      handed = cube;
       showCube(cube);
       setMode("learn");
       guide.root.scrollIntoView({ block: "start" });
+      (restore.hidden ? status : restore).focus();
     },
   });
+  status.tabIndex = -1;
   guide.onQuizChange = () => {
     solveMap.setQuiz(guide.quizActive);
   };

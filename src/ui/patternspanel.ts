@@ -44,6 +44,7 @@ export class PatternsPanel {
   private figure = el("div", "pat-figure");
   private movesEl = el("p", "pat-moves");
   private status = el("p", "pat-status");
+  private confirmEl: HTMLElement | null = null;
 
   constructor(private readonly options: PatternsOptions = {}) {
     this.loop = options.loop ?? new LoopPreview();
@@ -80,6 +81,7 @@ export class PatternsPanel {
     this.root.hidden = !on;
     if (!on) {
       this.stop();
+      if (this.confirmEl) this.confirmEl.hidden = true;
       this.loop.clear();
     } else this.update(); // the loop was cleared when the tab was left
   }
@@ -123,6 +125,7 @@ export class PatternsPanel {
     tryBtn.type = "button";
     const confirm = el("div", "pat-confirm");
     confirm.hidden = true;
+    this.confirmEl = confirm;
     confirm.setAttribute("role", "group");
     confirm.setAttribute("aria-label", "Replace your cube?");
     const hand = (): void => {
@@ -145,7 +148,7 @@ export class PatternsPanel {
       el(
         "p",
         undefined,
-        "This puts the pattern on the Learn page, in place of the cube you entered there. You can put your cube back from the Learn page afterwards.",
+        "This puts the pattern on the Learn page, in place of the cube you entered there. You can put your cube back from the Learn page, but only until you reload the page.",
       ),
       yes,
       no,

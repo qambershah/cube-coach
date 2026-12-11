@@ -1300,3 +1300,34 @@ test("patterns: try to solve one, with a confirm, then put my cube back", async 
   await expect(page.getByRole("button", { name: "Put my earlier cube back" })).toBeHidden();
   expect(problems).toEqual([]);
 });
+
+test("patterns: blank cube needs no confirm; a second try keeps my first cube", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const tabs = page.getByRole("button", { name: "Patterns", exact: true });
+  const panel = page.locator(".patterns");
+  // A fresh, blank cube: nothing to lose, so no question is asked.
+  await tabs.click();
+  await panel.getByRole("button", { name: /^Checkerboard/ }).click();
+  await panel.getByRole("button", { name: "Try to solve this pattern" }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole("button", { name: "Put my earlier cube back" })).toBeHidden();
+  // Now my own cube, then two patterns in a row: the first cube must survive.
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const mine = await page.locator(".status-text").textContent();
+  await tabs.click();
+  await panel.getByRole("button", { name: /^Checkerboard/ }).click();
+  await panel.getByRole("button", { name: "Try to solve this pattern" }).click();
+  await panel.getByRole("button", { name: "Yes, replace my cube" }).click();
+  await expect(page.getByRole("button", { name: "Put my earlier cube back" })).toBeFocused();
+  await tabs.click();
+  await panel.getByRole("button", { name: /^Superflip/ }).click();
+  await panel.getByRole("button", { name: "Try to solve this pattern" }).click();
+  await expect(panel.getByRole("button", { name: "Yes, replace my cube" })).toBeHidden();
+  await page.getByRole("button", { name: "Put my earlier cube back" }).click();
+  await expect(page.locator(".status-text")).toHaveText(mine ?? "");
+  expect(problems).toEqual([]);
+});
