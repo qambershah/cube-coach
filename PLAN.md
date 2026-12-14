@@ -136,3 +136,4 @@ Stages:
   - Security headers: CSP incl. `require-trusted-types-for 'script'`, `frame-ancestors 'none'`, `style-src 'self'` (set styles via `el.style`), Permissions-Policy camera=(self), immutable cache for hashed assets; no `innerHTML` (lint rule).
   - Core returns issue **codes + sticker indices**; the UI writes the friendly text.
 - P0 scaffold written 2026-12-01 (TS 6.0 — typescript-eslint needs <6.1 —, Vite 8, Vitest 5, ESLint 10, Node 24.23 LTS, actions pinned by SHA). Waiting for Node 24 install + `npm install` + first `npm run check`.
+- PWA/offline (feature/pwa-offline): [x] hand-written service worker with versioned precache, update banner, tests; see README "Offline / PWA". Needs a real-phone install check.
