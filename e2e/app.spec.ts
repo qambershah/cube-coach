@@ -1386,6 +1386,7 @@ test("sandbox: turn, share a link, open it in a fresh page, solve it back; 320px
   await page.goto(link);
   await expect(box.locator(".sb-moves")).toHaveText("Your moves: R U'");
   await expect(box.locator(".sb-status")).toHaveText("Opened a shared pattern.");
+  expect(page.url()).not.toContain("#m=");
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   await page.setViewportSize({ width: 320, height: 640 });

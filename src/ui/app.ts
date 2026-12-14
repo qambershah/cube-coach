@@ -245,6 +245,8 @@ export function mountApp(
   const openLink = (): void => {
     if (!location.hash.startsWith("#m=")) return;
     const moves = fromHash(location.hash);
+    // Read once: a reload must not load it again over the person's own changes.
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
     setMode("patterns");
     if (moves) {
       patterns.sandbox.load(moves);

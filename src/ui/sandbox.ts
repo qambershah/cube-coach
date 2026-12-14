@@ -4,7 +4,7 @@ import { apply, parse, solved, type Cube, type Move } from "../core/index.js";
 
 export const MAX_MOVES = 100;
 
-/** The eighteen face turns, grouped by face so they lay out as columns. */
+/** The eighteen face turns, three per face, so that each row of the grid is one face. */
 export const TURNS: readonly string[] = ["U", "R", "F", "D", "L", "B"].flatMap((f) => [
   f,
   `${f}'`,

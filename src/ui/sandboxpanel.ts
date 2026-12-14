@@ -156,6 +156,7 @@ export class SandboxPanel {
     this.done.push(token);
     this.undone = [];
     this.changed(null);
+    this.say(`Turned ${spoken(token)}.`);
   }
 
   private changed(from: HTMLButtonElement | null): void {
