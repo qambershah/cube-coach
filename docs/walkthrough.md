@@ -15,8 +15,9 @@ The code was written with AI coding agents that I directed. My part was the prod
 
 - **Product:** who it is for (seven personas in [personas.md](personas.md)), and which features matter.
 - **Constraints:** no accounts or tracking, no runtime AI, build on top of what works and don't rewrite it.
-- **Process:** trunk-based, squash merges, all checks green before merge, my approval for every production deploy,
-  and an independent model review for anything major.
+- **Process:** trunk-based, squash merges, my approval for every production deploy (a protected environment in the
+  GitHub settings), and an independent model review for anything major. "Every check green before merge" became a
+  firm rule after a pull request was once merged with a failed CodeQL check.
 - **Design calls:** the separate Solve map that always lets you see every move; patterns you can learn from and try.
 
 Only claim what you can explain. Before an interview, open each file named below and talk it through aloud.
@@ -28,7 +29,7 @@ Only claim what you can explain. Before an interview, open each file named below
 3. Pure logic first (`src/core`, or a small module beside the UI), with tests; then the UI.
 4. `npm run check`: typecheck, lint, format, unit tests, build, end-to-end tests with accessibility scans.
 5. Independent review for major changes, fixes, pull request.
-6. CI and CodeQL green, squash merge.
+6. CI and CodeQL (GitHub default code scanning, not a workflow file) green, squash merge.
 7. The deploy workflow waits for a human approval, then publishes to Cloudflare.
 
 ## Architecture
@@ -36,21 +37,22 @@ Only claim what you can explain. Before an interview, open each file named below
 ```
 core/      cube model, moves, validation, solver (pure functions, no DOM)
 vision/    camera frames to sticker colours, on the device
-stats/     timer, scrambles, badges, challenge results (browser storage)
+stats/     timer logic, scrambles, badges, results (browser storage)
+challenge/ challenge game rules
 ui/        panels built with a tiny DOM helper (text only, never innerHTML)
 pwa/, sw/  service worker: versioned precache and an explicit update prompt
 ```
 
 Decisions worth defending:
 
-| Decision                                    | Why                                          | What it costs                     | When I would change it                  |
-| ------------------------------------------- | -------------------------------------------- | --------------------------------- | --------------------------------------- |
-| No framework, no runtime dependencies       | Small, fast, little supply-chain surface     | Hand-written UI state             | Many shared, interacting screens        |
-| No server                                   | No personal data to protect, nothing to run  | No accounts, sync or leaderboards | A feature that truly needs shared state |
-| Pure core, UI on top                        | The hard logic is testable without a browser | A little plumbing                 | Not likely                              |
-| Share links carry moves in the URL fragment | The fragment is never sent to the server     | Links are limited in length       | Saved galleries                         |
-| Strict CSP with Trusted Types               | Injection is blocked by the browser itself   | The worker needs a named policy   | Not likely                              |
-| Deploy behind approval                      | A human gate between merge and users         | Slower releases                   | Preview environments plus good rollback |
+| Decision                                    | Why                                                           | What it costs                     | When I would change it                  |
+| ------------------------------------------- | ------------------------------------------------------------- | --------------------------------- | --------------------------------------- |
+| No framework, no runtime dependencies       | Small, fast, little supply-chain surface                      | Hand-written UI state             | Many shared, interacting screens        |
+| No server                                   | No personal data to protect, nothing to run                   | No accounts, sync or leaderboards | A feature that truly needs shared state |
+| Pure core, UI on top                        | The hard logic is testable without a browser                  | A little plumbing                 | Not likely                              |
+| Share links carry moves in the URL fragment | The fragment is never sent to the server                      | Links are limited in length       | Saved galleries                         |
+| Strict CSP, text-only rendering             | `script-src 'self'`, Trusted Types on DOM sinks, no innerHTML | The worker needs a named policy   | Add a policy allow-list                 |
+| Deploy behind approval                      | A human gate between merge and users                          | Slower releases                   | Preview environments plus good rollback |
 
 ## Testing
 
@@ -62,10 +64,13 @@ Decisions worth defending:
 
 - Content Security Policy with `require-trusted-types-for 'script'`, HSTS, `nosniff`, no referrer (`public/_headers`).
 - A share link is untrusted input: it must match an exact pattern and a length limit (`src/ui/sandbox.ts`).
-- CI actions are pinned to commit SHAs, installs use `npm ci --ignore-scripts`, and CI runs `npm audit` and CodeQL.
+- CI actions are pinned to commit SHAs, installs use `npm ci --ignore-scripts`, CI runs `npm audit`, and GitHub
+  default code scanning runs CodeQL.
 - The deploy job has read-only repository permission; the Cloudflare token is a secret used only there.
 
 ## Stories to tell (real ones, with the lesson)
+
+Stories 1, 3 and 4 were caught in review before merging. Story 2 reached `main` and was fixed in the next change.
 
 **1. Losing the user's cube.** "Try to solve this pattern" replaces the cube you entered. Review found that trying a
 second pattern overwrote the saved original, and that a later fix read stale state because of listener order.
