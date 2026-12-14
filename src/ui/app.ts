@@ -1,5 +1,6 @@
 import { el } from "./dom.js";
 import { CubeView } from "./cubeview.js";
+import { PatternsPanel } from "./patternspanel.js";
 import { SolveMap } from "./solvemap.js";
 import { LettersPanel } from "./letterspanel.js";
 import { loadLevel, saveLevel } from "./level.js";
@@ -12,13 +13,14 @@ import {
   clearAll,
   exampleState,
   initialState,
+  isCentre,
   paint,
   resize,
   scanned,
   select,
   solvedState,
 } from "./store.js";
-import { colourCounts, type Cube } from "../core/index.js";
+import { EMPTY, colourCounts, isSolved, type Cube } from "../core/index.js";
 import { GuidePanel } from "./guidepanel.js";
 import { ChallengePanel, type ChallengeOptions } from "./challengepanel.js";
 import { TimerPanel, type TimerOptions } from "./timerpanel.js";
@@ -57,6 +59,7 @@ export function mountApp(
     { id: "timer", label: "Timer" },
     { id: "challenge", label: "Challenge" },
     { id: "letters", label: "Letters" },
+    { id: "patterns", label: "Patterns" },
   ].map((m) => {
     const b = el("button", "tab", m.label);
     b.type = "button";
@@ -181,6 +184,62 @@ export function mountApp(
   const challenge = new ChallengePanel(challengeOptions);
   const letters = new LettersPanel();
   const solveMap = new SolveMap();
+  /** The cube that was on the Learn page before a pattern replaced it, so it can be put back. */
+  const stash: Cube[] = [];
+  /** The pattern cube we last handed over: while it is still the cube on screen, nothing of the user's is at risk. */
+  let handed: Cube | null = null;
+  /** The user's real cube: while "Previous step" is showing an earlier state, the store holds that state instead. */
+  let real = store.state.cube;
+  const hasWork = (c: Cube): boolean =>
+    c !== handed && !isSolved(c) && c.f.some((v, i) => v !== EMPTY && !isCentre(c.n, i));
+  const restore = el("button", "action", "Put my earlier cube back");
+  restore.type = "button";
+  restore.hidden = true;
+  const showCube = (cube: Cube): void => {
+    sizeSelect.value = String(cube.n);
+    store.update((s) => ({ ...s, cube, doubt: new Set() }));
+  };
+  const RESTORE = "Put my earlier cube back";
+  let armed: ReturnType<typeof setTimeout> | undefined;
+  function disarm(): void {
+    clearTimeout(armed);
+    restore.textContent = RESTORE;
+  }
+  restore.addEventListener("blur", disarm);
+  restore.addEventListener("click", () => {
+    const back = stash[stash.length - 1];
+    if (!back) return;
+    // The cube on screen may hold moves made on the pattern: ask once before replacing it.
+    if (store.state.cube !== handed && restore.textContent === RESTORE) {
+      restore.textContent = `${RESTORE}: press again to replace what is on screen`;
+      announce.textContent = "Press the button again to replace what is on screen.";
+      armed = setTimeout(disarm, 6000);
+      return;
+    }
+    stash.pop();
+    handed = null;
+    restore.hidden = stash.length === 0;
+    disarm();
+    showCube(back);
+    (restore.hidden ? camera : restore).focus();
+  });
+  actions.append(restore);
+  const patterns = new PatternsPanel({
+    needsConfirm: () => hasWork(real),
+    onTry: (cube) => {
+      if (hasWork(real)) {
+        stash.push(real); // a stack, so trying pattern after pattern never loses an earlier cube
+        if (stash.length > 5) stash.splice(1, 1); // keep the cube you entered first
+        restore.hidden = false;
+      }
+      handed = cube;
+      showCube(cube);
+      setMode("learn");
+      guide.root.scrollIntoView({ block: "start" });
+      (restore.hidden ? status : restore).focus();
+    },
+  });
+  status.tabIndex = -1;
   guide.onQuizChange = () => {
     solveMap.setQuiz(guide.quizActive);
   };
@@ -194,6 +253,7 @@ export function mountApp(
     timer.root,
     challenge.root,
     letters.root,
+    patterns.root,
   );
   const learnParts = [stage, entry, status];
   const setMode = (mode: string): void => {
@@ -208,6 +268,7 @@ export function mountApp(
     timer.visible = mode === "timer";
     challenge.visible = mode === "challenge";
     letters.visible = mode === "letters";
+    patterns.visible = mode === "patterns";
     for (const b of modeButtons) b.setAttribute("aria-pressed", String(b.dataset["mode"] === mode));
   };
   for (const b of modeButtons) {
@@ -271,6 +332,11 @@ export function mountApp(
   };
   store.subscribe(render);
   render();
+  // After render, which is where the guide drops a finished "Previous step" view.
+  store.subscribe((s) => {
+    if (!guide.undoPending) real = s.cube;
+    disarm();
+  });
   if (persist) {
     let saved = store.state.cube;
     store.subscribe((s) => {

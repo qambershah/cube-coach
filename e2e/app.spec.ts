@@ -1253,3 +1253,117 @@ test("solve map: separate from the guide, stepping and milestones work, quiz hid
   await expect(map.locator(".sm-mile")).toHaveCount(7);
   expect(problems).toEqual([]);
 });
+
+test("patterns: pick one, step to the end, nothing sticks out at 320px, accessible", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Patterns", exact: true }).click();
+  const panel = page.locator(".patterns");
+  await expect(panel).toBeVisible();
+  await expect(panel.locator(".pat-pick")).toHaveCount(8);
+  await panel.getByRole("button", { name: /^Checkerboard/ }).click();
+  await expect(panel.locator(".pat-moves .mv")).toHaveCount(6);
+  for (let i = 0; i < 6; i++) await panel.getByRole("button", { name: "Forward one move" }).click();
+  await expect(panel.locator(".pat-status")).toContainText("Done: this is the Checkerboard");
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  // The Learn page and its cube are untouched by anything done here.
+  await page.getByRole("button", { name: "Learn", exact: true }).click();
+  await expect(page.locator(".patterns")).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test("patterns: try to solve one, with a confirm, then put my cube back", async ({ page }) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await page.getByRole("button", { name: "Patterns", exact: true }).click();
+  const panel = page.locator(".patterns");
+  await panel.getByRole("button", { name: /^Checkerboard/ }).click();
+  await expect(panel.locator(".pat-look")).toContainText("half turn");
+  await panel.getByRole("button", { name: "Try to solve this pattern" }).click();
+  await expect(panel.getByRole("button", { name: "Keep my cube" })).toBeFocused();
+  await panel.getByRole("button", { name: "Yes, replace my cube" }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.locator(".status-text")).not.toBeEmpty();
+  await expect(page.getByRole("button", { name: "Put my earlier cube back" })).toBeVisible();
+  await page.getByRole("button", { name: "Put my earlier cube back" }).click();
+  await expect(page.getByRole("button", { name: "Put my earlier cube back" })).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+test("patterns: blank cube needs no confirm; a second try keeps my first cube", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const tabs = page.getByRole("button", { name: "Patterns", exact: true });
+  const panel = page.locator(".patterns");
+  // A fresh, blank cube: nothing to lose, so no question is asked.
+  await tabs.click();
+  await panel.getByRole("button", { name: /^Checkerboard/ }).click();
+  await panel.getByRole("button", { name: "Try to solve this pattern" }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole("button", { name: "Put my earlier cube back" })).toBeHidden();
+  // Now my own cube, then two patterns in a row: the first cube must survive.
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const saved = (): Promise<string | null> =>
+    page.evaluate(() => localStorage.getItem("cube-coach:cube:v1"));
+  const mine = await saved();
+  expect(mine).not.toBeNull();
+  await tabs.click();
+  await panel.getByRole("button", { name: /^Checkerboard/ }).click();
+  await panel.getByRole("button", { name: "Try to solve this pattern" }).click();
+  await panel.getByRole("button", { name: "Yes, replace my cube" }).click();
+  await expect(page.getByRole("button", { name: "Put my earlier cube back" })).toBeFocused();
+  await tabs.click();
+  await panel.getByRole("button", { name: /^Superflip/ }).click();
+  await panel.getByRole("button", { name: "Try to solve this pattern" }).click();
+  await expect(panel.getByRole("button", { name: "Yes, replace my cube" })).toBeHidden();
+  await page.getByRole("button", { name: "Put my earlier cube back" }).click();
+  await expect.poll(saved).toBe(mine);
+  expect(problems).toEqual([]);
+});
+
+test("patterns: after playing on a pattern, trying another keeps every earlier cube, newest first", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const saved = (): Promise<string | null> =>
+    page.evaluate(() => localStorage.getItem("cube-coach:cube:v1"));
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const mine = await saved();
+  const back = page.getByRole("button", { name: /^Put my earlier cube back/ });
+  const panel = page.locator(".patterns");
+  const tryPattern = async (name: RegExp): Promise<void> => {
+    await page.getByRole("button", { name: "Patterns", exact: true }).click();
+    await panel.getByRole("button", { name }).click();
+    await panel.getByRole("button", { name: "Try to solve this pattern" }).click();
+    await panel.getByRole("button", { name: "Yes, replace my cube" }).click();
+  };
+  await tryPattern(/^Checkerboard/);
+  await page.getByRole("button", { name: "Try an example" }).click(); // my own change on screen
+  const second = await saved();
+  expect(second).not.toBe(mine);
+  await tryPattern(/^Six spots/);
+  await back.click(); // the second example comes back first
+  await expect.poll(saved).toBe(second);
+  await back.click(); // armed: the screen holds a different cube, so it asks first
+  await expect.poll(saved).toBe(second);
+  await back.click();
+  await expect(back).toBeHidden();
+  await expect.poll(saved).toBe(mine);
+  expect(problems).toEqual([]);
+});

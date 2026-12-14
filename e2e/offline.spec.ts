@@ -71,7 +71,9 @@ async function deployWithChangedWorker(
         res.writeHead(307, { Location: "/" }).end();
         return;
       }
-      const up = await fetch(new URL(req.url ?? "/", upstream));
+      // Only the path and query come from the request; the host is always the preview server.
+      const { pathname, search } = new URL(req.url ?? "/", "http://localhost");
+      const up = await fetch(new URL(upstream).origin + pathname + search);
       const headers = Object.fromEntries(
         [...up.headers].filter(
           ([k]) => !["content-encoding", "content-length", "transfer-encoding"].includes(k),
