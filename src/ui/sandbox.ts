@@ -26,7 +26,7 @@ const LINK = /^#m=([URFDLB][i2]?(?:\.[URFDLB][i2]?)*)$/;
 
 /** The part after the page address. It carries the moves only: nothing about the person or their cube. */
 export function toHash(tokens: readonly string[]): string {
-  return `#m=${tokens.map((t) => t.replace("'", "i")).join(".")}`;
+  return `#m=${tokens.map((t) => t.replaceAll("'", "i")).join(".")}`;
 }
 
 /** The moves in a link, or null if it is not exactly a move list of a sensible length. Untrusted input. */
@@ -34,7 +34,7 @@ export function fromHash(hash: string): string[] | null {
   if (hash.length > 3 + MAX_MOVES * 3) return null;
   const body = LINK.exec(hash)?.[1];
   if (body === undefined) return null;
-  const tokens = body.split(".").map((t) => t.replace("i", "'"));
+  const tokens = body.split(".").map((t) => t.replaceAll("i", "'"));
   return tokens.length <= MAX_MOVES ? tokens : null;
 }
 
