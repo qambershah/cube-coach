@@ -1,6 +1,7 @@
 import { el } from "./dom.js";
 import { CubeView } from "./cubeview.js";
 import { PatternsPanel } from "./patternspanel.js";
+import { fromHash } from "./sandbox.js";
 import { SolveMap } from "./solvemap.js";
 import { LettersPanel } from "./letterspanel.js";
 import { loadLevel, saveLevel } from "./level.js";
@@ -240,6 +241,18 @@ export function mountApp(
     },
   });
   status.tabIndex = -1;
+  /** A shared link opens the sandbox with its moves. It never touches the cube on the Learn page. */
+  const openLink = (): void => {
+    if (!location.hash.startsWith("#m=")) return;
+    const moves = fromHash(location.hash);
+    setMode("patterns");
+    if (moves) {
+      patterns.sandbox.load(moves);
+      patterns.sandbox.say("Opened a shared pattern.");
+    } else patterns.sandbox.say("That link could not be read.");
+    patterns.sandbox.root.scrollIntoView({ block: "start" });
+  };
+  window.addEventListener("hashchange", openLink);
   guide.onQuizChange = () => {
     solveMap.setQuiz(guide.quizActive);
   };
@@ -278,6 +291,7 @@ export function mountApp(
   }
   root.replaceChildren(header, tabs, main);
   setMode("learn");
+  openLink();
 
   sizeSelect.addEventListener("change", () => {
     store.update((s) => resize(s, Number(sizeSelect.value)));

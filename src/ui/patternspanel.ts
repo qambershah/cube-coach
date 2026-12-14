@@ -1,8 +1,10 @@
-import { format, solved, type Cube } from "../core/index.js";
+import { format, solved } from "../core/index.js";
 import { el } from "./dom.js";
 import { LoopPreview } from "./looppreview.js";
 import { arrowFor, miniNet } from "./mininet.js";
 import { PATTERNS, playthrough, type Pattern } from "./patterns.js";
+import { SandboxPanel, type SandboxOptions } from "./sandboxpanel.js";
+import { tryControl } from "./trycube.js";
 import { wordsFor } from "./words.js";
 
 const SPEEDS = [
@@ -11,14 +13,10 @@ const SPEEDS = [
   { label: "Fast", ms: 550 },
 ] as const;
 
-export interface PatternsOptions {
+export interface PatternsOptions extends SandboxOptions {
   /** Pause between moves while playing (tests pass 0). */
   readonly ms?: (speed: number) => number;
   readonly loop?: LoopPreview;
-  /** Hands the pattern's cube over to be solved on the Learn page (the app decides how). */
-  readonly onTry?: (cube: Cube, name: string) => void;
-  /** True when the cube already entered would be lost, so we ask first. */
-  readonly needsConfirm?: () => boolean;
 }
 
 /**
@@ -44,7 +42,8 @@ export class PatternsPanel {
   private figure = el("div", "pat-figure");
   private movesEl = el("p", "pat-moves");
   private status = el("p", "pat-status");
-  private confirmEl: HTMLElement | null = null;
+  private resetConfirm: () => void = () => undefined;
+  readonly sandbox: SandboxPanel;
 
   constructor(private readonly options: PatternsOptions = {}) {
     this.loop = options.loop ?? new LoopPreview();
@@ -62,6 +61,8 @@ export class PatternsPanel {
       this.view,
       this.live,
     );
+    this.sandbox = new SandboxPanel(options);
+    this.root.append(this.sandbox.root);
     PATTERNS.forEach((p) => {
       const li = el("li");
       const b = el("button", "pat-pick");
@@ -81,7 +82,8 @@ export class PatternsPanel {
     this.root.hidden = !on;
     if (!on) {
       this.stop();
-      if (this.confirmEl) this.confirmEl.hidden = true;
+      this.resetConfirm();
+      this.sandbox.leave();
       this.loop.clear();
     } else this.update(); // the loop was cleared when the tab was left
   }
@@ -120,54 +122,24 @@ export class PatternsPanel {
       ol.append(el("li", undefined, line));
     words.append(ol);
 
-    const tryRow = el("div", "pat-try");
-    const tryBtn = el("button", "action", "Try to solve this pattern");
-    tryBtn.type = "button";
-    const confirm = el("div", "pat-confirm");
-    confirm.hidden = true;
-    this.confirmEl = confirm;
-    confirm.setAttribute("role", "group");
-    confirm.setAttribute("aria-label", "Replace your cube?");
-    const hand = (): void => {
-      const end = this.data?.states[this.data.states.length - 1];
-      if (end) this.options.onTry?.(end, p.name);
-    };
-    const yes = el("button", "action", "Yes, replace my cube");
-    yes.type = "button";
-    const no = el("button", "action", "Keep my cube");
-    no.type = "button";
-    yes.addEventListener("click", () => {
-      confirm.hidden = true;
-      hand();
-    });
-    no.addEventListener("click", () => {
-      confirm.hidden = true;
-      tryBtn.focus();
-    });
-    confirm.append(
-      el(
-        "p",
-        undefined,
-        "This puts the pattern on the Learn page, in place of the cube you entered there. You can put your cube back from the Learn page, but only until you reload the page.",
-      ),
-      yes,
-      no,
+    const tryRow = tryControl(
+      "Try to solve this pattern",
+      () => {
+        const end = this.data?.states[this.data.states.length - 1];
+        return end ? { cube: end, name: p.name } : null;
+      },
+      this.options,
+      () => {
+        this.stop();
+      },
     );
-    tryBtn.addEventListener("click", () => {
-      this.stop();
-      if (this.options.needsConfirm?.() ?? false) {
-        confirm.hidden = false;
-        no.focus();
-      } else hand();
-    });
-    tryRow.append(
-      tryBtn,
+    this.resetConfirm = tryRow.reset;
+    tryRow.button.after(
       el(
         "p",
         "hint",
         "Solve it with the same coaching as on the Learn page: the steps, hints, Quiz me and the Solve map.",
       ),
-      confirm,
     );
 
     const look = el("details", "pat-look");
@@ -227,7 +199,7 @@ export class PatternsPanel {
       controls,
       this.scrub,
       words,
-      tryRow,
+      tryRow.root,
     );
   }
 
