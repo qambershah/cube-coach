@@ -14,7 +14,7 @@ no accounts, no tracking, camera frames never leave the device.
 Everything runs in the browser: no accounts, no tracking, no server.
 
 Status: feature-complete first version; needs real-phone testing of the camera scan and a public deploy.
-Plan: [PLAN.md](PLAN.md).
+Plan: [PLAN.md](PLAN.md). Presenting the project: [docs/walkthrough.md](docs/walkthrough.md).
 
 ## Develop
 
