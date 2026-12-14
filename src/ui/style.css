@@ -1493,3 +1493,61 @@ select:focus-visible {
 .status:focus:not(:focus-visible) {
   outline: none;
 }
+
+.sandbox {
+  border-top: 1px solid var(--line);
+  margin-top: 1.5rem;
+  padding-top: 0.5rem;
+}
+.sb-figure .mini {
+  width: 100%;
+  max-width: 360px;
+}
+.sb-turns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(44px, 1fr));
+  gap: 6px;
+  max-width: 360px;
+}
+.sb-turn {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
+.sb-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0.5rem 0;
+}
+.sb-link {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+}
+.sb-moves {
+  overflow-wrap: anywhere;
+}
+.sb-ideas summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+.sb-ideas li {
+  margin-bottom: 8px;
+}
+.sb-idea-moves {
+  margin-left: 8px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* The hidden attribute must win over any display rule (a flex box once showed a confirm that was "hidden"). */
+[hidden] {
+  display: none !important;
+}

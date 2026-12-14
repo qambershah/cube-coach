@@ -1290,6 +1290,7 @@ test("patterns: try to solve one, with a confirm, then put my cube back", async 
   const panel = page.locator(".patterns");
   await panel.getByRole("button", { name: /^Checkerboard/ }).click();
   await expect(panel.locator(".pat-look")).toContainText("half turn");
+  await expect(panel.getByRole("button", { name: "Yes, replace my cube" })).toHaveCount(0);
   await panel.getByRole("button", { name: "Try to solve this pattern" }).click();
   await expect(panel.getByRole("button", { name: "Keep my cube" })).toBeFocused();
   await panel.getByRole("button", { name: "Yes, replace my cube" }).click();
@@ -1365,5 +1366,36 @@ test("patterns: after playing on a pattern, trying another keeps every earlier c
   await back.click();
   await expect(back).toBeHidden();
   await expect.poll(saved).toBe(mine);
+  expect(problems).toEqual([]);
+});
+
+test("sandbox: turn, share a link, open it in a fresh page, solve it back; 320px and axe", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Patterns", exact: true }).click();
+  const box = page.locator(".sandbox");
+  await box.getByRole("button", { name: "R: right face, clockwise" }).click();
+  await box.getByRole("button", { name: "U': top face, anticlockwise" }).click();
+  await box.getByRole("button", { name: "Copy link" }).click();
+  await expect(box.locator(".sb-link")).toHaveValue(/#m=R\.Ui$/);
+  const link = await box.locator(".sb-link").inputValue();
+  await page.goto("about:blank");
+  await page.goto(link);
+  await expect(box.locator(".sb-moves")).toHaveText("Your moves: R U'");
+  await expect(box.locator(".sb-status")).toHaveText("Opened a shared pattern.");
+  expect(page.url()).not.toContain("#m=");
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  await box.getByRole("button", { name: "Solve this back" }).click();
+  await expect(page.locator(".patterns")).toBeHidden();
+  await expect(page.locator(".status-text")).not.toBeEmpty();
   expect(problems).toEqual([]);
 });
