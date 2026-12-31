@@ -179,7 +179,7 @@ export function mountApp(
   const statusList = el("ul", "status-list");
   status.append(statusText, statusList, announce);
 
-  entry.append(hint, sizeNote, newHere, actions, saveNote, scan.root, palette, net.root);
+  entry.append(hint, sizeNote, actions, saveNote, scan.root, palette, net.root, newHere);
   const guide = new GuidePanel(
     store,
     cubeView,
