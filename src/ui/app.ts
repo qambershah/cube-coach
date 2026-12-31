@@ -182,6 +182,12 @@ export function mountApp(
     saveLevel,
   );
   const timer = new TimerPanel(timerOptions);
+  const go = (mode: string): void => {
+    setMode(mode);
+    window.scrollTo({ top: 0 });
+  };
+  timer.onGo = go;
+  guide.onGo = go;
   const challenge = new ChallengePanel(challengeOptions);
   const letters = new LettersPanel();
   const solveMap = new SolveMap();

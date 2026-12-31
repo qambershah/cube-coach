@@ -1399,3 +1399,18 @@ test("sandbox: turn, share a link, open it in a fresh page, solve it back; 320px
   await expect(page.locator(".status-text")).not.toBeEmpty();
   expect(problems).toEqual([]);
 });
+
+test("timer: a suggestion for what to do next, with a button that works", async ({ page }) => {
+  const problems = await watch(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  const next = page.locator(".timer-next");
+  await expect(next).toContainText("Solve once with Learn");
+  await next.getByRole("button", { name: "Go to Learn" }).click();
+  await expect(page.locator(".timer-next")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Learn", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(problems).toEqual([]);
+});

@@ -1551,3 +1551,19 @@ select:focus-visible {
 [hidden] {
   display: none !important;
 }
+
+.guide-next,
+.timer-next {
+  margin: 0.75rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.guide-next p,
+.timer-next p,
+.guide-next h3,
+.timer-next h3 {
+  flex-basis: 100%;
+  margin: 0;
+}
