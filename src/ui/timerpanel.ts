@@ -1,3 +1,4 @@
+import { nextSuggestion } from "../stats/coach.js";
 import { applyAll, solved } from "../core/index.js";
 import { BADGES, earnedIds, newlyEarned } from "../stats/badges.js";
 import { makeScramble, type Scramble } from "../stats/scramble.js";
@@ -58,6 +59,14 @@ export class TimerPanel {
   private readonly preview = new CubeView();
   private readonly after = el("div", "timer-after");
   private readonly stats = el("dl", "timer-stats");
+  private readonly next = el("div", "timer-next");
+  /** Opens another tab (set by the app). The suggestion only offers a button for tabs listed in `reachable`. */
+  private goTo: ((mode: string) => void) | null = null;
+  set onGo(fn: ((mode: string) => void) | null) {
+    this.goTo = fn;
+    this.renderNext(); // the suggestion was drawn before there was anywhere to go
+  }
+  reachable: ReadonlySet<string> = new Set(["learn", "timer"]);
   private readonly history = el("ol", "timer-history");
   private readonly badges = el("ul", "timer-badges");
   private readonly announce = el("p", "sr-only");
@@ -168,6 +177,7 @@ export class TimerPanel {
       this.notice,
       el("h3", "timer-sub", "Your times"),
       this.stats,
+      this.next,
       this.history,
       el("h3", "timer-sub", "Badges"),
       this.badges,
@@ -427,6 +437,27 @@ export class TimerPanel {
     this.after.append(row);
   }
 
+  /** "What next?" from the saved 3x3 times: shown only for 3x3, where the app can teach. */
+  private renderNext(): void {
+    if (this.n !== 3) {
+      this.next.replaceChildren();
+      return;
+    }
+    const s = nextSuggestion(this.solves);
+    const box = el("p", "timer-next-text", s.text);
+    this.next.replaceChildren(el("h3", "timer-sub", "What next?"), box);
+    const target = s.target;
+    if (target !== null && this.reachable.has(target) && this.goTo) {
+      const go = this.goTo;
+      const b = el("button", "action", s.label);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        go(target);
+      });
+      this.next.append(b);
+    }
+  }
+
   private renderStats(): void {
     const mine = forSize(this.solves, this.n);
     const row = (label: string, value: string): HTMLElement[] => [
@@ -444,6 +475,7 @@ export class TimerPanel {
       ...row("Average of 12", show(averageOfLast(mine, 12), mine.length >= 12)),
       ...row("Best average of 5", show(bestAverage(mine, 5), mine.length >= 5)),
     );
+    this.renderNext();
     const recent = mine.slice(-15).reverse();
     this.history.replaceChildren(
       ...recent.map((s) => {

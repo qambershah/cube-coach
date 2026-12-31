@@ -289,6 +289,8 @@ export class GuidePanel {
   private quizOn = false;
   /** Told when the quiz is switched on or off, so other panels (the solve map) can hide what would spoil it. */
   onQuizChange: (() => void) | null = null;
+  /** Opens another tab (set by the app), for the "what next?" buttons on the solved screen. */
+  onGo: ((mode: string) => void) | null = null;
 
   get quizActive(): boolean {
     return this.quizOn;
@@ -461,6 +463,7 @@ export class GuidePanel {
     this.root.append(el("p", "guide-tip", v.tip));
     this.root.append(this.undoNote());
     if (v.kind === "solved") {
+      if (this.past.length > 0) this.root.append(this.whatNext());
       if (this.past.length > 0) {
         const prev = el("button", "action", "Previous step");
         prev.type = "button";
@@ -661,6 +664,34 @@ export class GuidePanel {
     section("What it disturbs", s.cost);
     section("The result", s.result);
     this.root.append(box);
+  }
+
+  /** After finishing a solve with the coach: how to make it stick. Not shown for a cube that was entered solved. */
+  private whatNext(): HTMLElement {
+    const box = el("div", "guide-next");
+    box.append(
+      el("h3", "guide-next-title", "What next?"),
+      el(
+        "p",
+        undefined,
+        "To make it stick, scramble your cube and go again, this time with Quiz me on. Then try to remember the last stage without looking.",
+      ),
+    );
+    const go = this.onGo;
+    if (go) {
+      for (const [mode, label] of [
+        ["timer", "Time a solve"],
+        ["patterns", "Make a pattern"],
+      ] as const) {
+        const b = el("button", "action", label);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          go(mode);
+        });
+        box.append(b);
+      }
+    }
+    return box;
   }
 
   private undoNote(): HTMLElement {
