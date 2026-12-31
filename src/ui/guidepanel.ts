@@ -290,7 +290,7 @@ export class GuidePanel {
   /** Told when the quiz is switched on or off, so other panels (the solve map) can hide what would spoil it. */
   onQuizChange: (() => void) | null = null;
   /** Opens another tab (set by the app), for the "what next?" buttons on the solved screen. */
-  onGo: ((mode: string) => void) | null = null;
+  onGo: ((mode: string, reading?: string) => void) | null = null;
 
   get quizActive(): boolean {
     return this.quizOn;
@@ -668,9 +668,9 @@ export class GuidePanel {
 
   /** After finishing a solve with the coach: how to make it stick. Not shown for a cube that was entered solved. */
   private whatNext(): HTMLElement {
-    const box = el("div", "guide-next");
+    const box = el("div", "guide-whatnext");
     box.append(
-      el("h3", "guide-next-title", "What next?"),
+      el("h3", "guide-whatnext-title", "What next?"),
       el(
         "p",
         undefined,
@@ -682,11 +682,12 @@ export class GuidePanel {
       for (const [mode, label] of [
         ["timer", "Time a solve"],
         ["patterns", "Make a pattern"],
+        ["read", "Read the method"],
       ] as const) {
         const b = el("button", "action", label);
         b.type = "button";
         b.addEventListener("click", () => {
-          go(mode);
+          go(mode, mode === "read" ? "method" : undefined);
         });
         box.append(b);
       }

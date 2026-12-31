@@ -61,12 +61,12 @@ export class TimerPanel {
   private readonly stats = el("dl", "timer-stats");
   private readonly next = el("div", "timer-next");
   /** Opens another tab (set by the app). The suggestion only offers a button for tabs listed in `reachable`. */
-  private goTo: ((mode: string) => void) | null = null;
-  set onGo(fn: ((mode: string) => void) | null) {
+  private goTo: ((mode: string, reading?: string) => void) | null = null;
+  set onGo(fn: ((mode: string, reading?: string) => void) | null) {
     this.goTo = fn;
     this.renderNext(); // the suggestion was drawn before there was anywhere to go
   }
-  reachable: ReadonlySet<string> = new Set(["learn", "timer"]);
+  reachable: ReadonlySet<string> = new Set(["learn", "timer", "read"]);
   private readonly history = el("ol", "timer-history");
   private readonly badges = el("ul", "timer-badges");
   private readonly announce = el("p", "sr-only");
@@ -115,7 +115,16 @@ export class TimerPanel {
     const scrambleBox = el("div", "timer-scramble-box");
     this.preview.root.classList.add("small");
     const left = el("div");
-    left.append(el("p", "timer-label", "Scramble"), this.scrambleText, newBtn);
+    left.append(
+      el("p", "timer-label", "Scramble"),
+      el(
+        "p",
+        "hint",
+        "Start from a solved cube, white on top and green facing you, then do these moves.",
+      ),
+      this.scrambleText,
+      newBtn,
+    );
     scrambleBox.append(left, this.preview.root);
 
     this.face.type = "button";
@@ -452,7 +461,7 @@ export class TimerPanel {
       const b = el("button", "action", s.label);
       b.type = "button";
       b.addEventListener("click", () => {
-        go(target);
+        go(target, s.reading);
       });
       this.next.append(b);
     }

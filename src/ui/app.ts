@@ -1,6 +1,7 @@
 import { el } from "./dom.js";
 import { CubeView } from "./cubeview.js";
 import { PatternsPanel } from "./patternspanel.js";
+import { ReadPanel } from "./readpanel.js";
 import { fromHash } from "./sandbox.js";
 import { SolveMap } from "./solvemap.js";
 import { LettersPanel } from "./letterspanel.js";
@@ -61,6 +62,7 @@ export function mountApp(
     { id: "challenge", label: "Challenge" },
     { id: "letters", label: "Letters" },
     { id: "patterns", label: "Patterns" },
+    { id: "read", label: "Read" },
   ].map((m) => {
     const b = el("button", "tab", m.label);
     b.type = "button";
@@ -81,6 +83,13 @@ export function mountApp(
     "hint",
     "Hold your cube with white in the middle of the top and green facing you, then copy what you see.",
   );
+  const sizeNote = el(
+    "p",
+    "hint",
+    "Step-by-step coaching works for the 3x3 only for now. You can still enter and look at this cube.",
+  );
+  const newHere = el("button", "action", "New to cubes? Read how it works");
+  newHere.type = "button";
   const palette = el("div", "palette");
   palette.setAttribute("role", "radiogroup");
   palette.setAttribute("aria-label", "Colour to paint with");
@@ -170,7 +179,7 @@ export function mountApp(
   const statusList = el("ul", "status-list");
   status.append(statusText, statusList, announce);
 
-  entry.append(hint, actions, saveNote, scan.root, palette, net.root);
+  entry.append(hint, sizeNote, actions, saveNote, scan.root, palette, net.root, newHere);
   const guide = new GuidePanel(
     store,
     cubeView,
@@ -182,11 +191,16 @@ export function mountApp(
     saveLevel,
   );
   const timer = new TimerPanel(timerOptions);
-  const go = (mode: string): void => {
+  const read = new ReadPanel();
+  const go = (mode: string, reading?: string): void => {
     setMode(mode);
-    window.scrollTo({ top: 0 });
+    if (mode === "read" && reading) read.open(reading);
+    else window.scrollTo({ top: 0 });
   };
   timer.onGo = go;
+  newHere.addEventListener("click", () => {
+    go("read", "how");
+  });
   guide.onGo = go;
   const challenge = new ChallengePanel(challengeOptions);
   const letters = new LettersPanel();
@@ -275,6 +289,7 @@ export function mountApp(
     challenge.root,
     letters.root,
     patterns.root,
+    read.root,
   );
   const learnParts = [stage, entry, status];
   const setMode = (mode: string): void => {
@@ -290,6 +305,7 @@ export function mountApp(
     challenge.visible = mode === "challenge";
     letters.visible = mode === "letters";
     patterns.visible = mode === "patterns";
+    read.visible = mode === "read";
     for (const b of modeButtons) b.setAttribute("aria-pressed", String(b.dataset["mode"] === mode));
   };
   for (const b of modeButtons) {
@@ -308,6 +324,9 @@ export function mountApp(
   let lastKind = "";
   const render = (): void => {
     const { cube, selected } = store.state;
+    sizeNote.hidden = cube.n === 3;
+    // The pointer is for people who have not entered anything yet.
+    newHere.hidden = cube.f.some((v, i) => v !== EMPTY && !isCentre(cube.n, i));
     const base = analyse(cube);
     const { doubt } = store.state;
     const st =

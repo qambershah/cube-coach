@@ -1552,7 +1552,7 @@ select:focus-visible {
   display: none !important;
 }
 
-.guide-next,
+.guide-whatnext,
 .timer-next {
   margin: 0.75rem 0;
   display: flex;
@@ -1560,10 +1560,44 @@ select:focus-visible {
   gap: 6px;
   align-items: center;
 }
-.guide-next p,
+.guide-whatnext p,
 .timer-next p,
-.guide-next h3,
+.guide-whatnext h3,
 .timer-next h3 {
   flex-basis: 100%;
   margin: 0;
+}
+
+.read {
+  grid-column: 1 / -1;
+}
+.read-item {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+  margin: 8px 0;
+}
+.read-item summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.read-meta,
+.read-sum {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.read-alg code {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.read-item summary::before {
+  content: "\25B8";
+}
+.read-item[open] summary::before {
+  content: "\25BE";
 }

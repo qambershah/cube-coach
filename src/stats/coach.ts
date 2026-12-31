@@ -1,6 +1,6 @@
 import { averageOfLast, best, effective, forSize, type Solve } from "./solves.js";
 
-export type CoachTarget = "learn" | "timer" | "guide" | null;
+export type CoachTarget = "learn" | "timer" | "read" | null;
 
 export interface Suggestion {
   /** A short, kind next step. */
@@ -8,6 +8,8 @@ export interface Suggestion {
   /** Where in the app to go to act on it, if anywhere. */
   readonly target: CoachTarget;
   readonly label: string;
+  /** Which reading to open when the target is "read". */
+  readonly reading?: string;
 }
 
 /** Times under this are almost certainly a slip of the finger, as in the badges. */
@@ -32,8 +34,9 @@ export function nextSuggestion(all: readonly Solve[]): Suggestion {
   if (recentDnf >= 2)
     return {
       text: "A couple of recent solves didn't finish. Read what to do when you lose your place.",
-      target: "guide",
+      target: "read",
       label: "Read: when it goes wrong",
+      reading: "wrong",
     };
   if (finished.length < 5)
     return {
@@ -49,27 +52,26 @@ export function nextSuggestion(all: readonly Solve[]): Suggestion {
       label: "Practise with Quiz me",
     };
   const ao5 = averageOfLast(mine, 5);
-  if (ao5 === null)
-    return {
-      text: "A couple of recent solves didn't finish. Read what to do when you lose your place.",
-      target: "guide",
-      label: "Read: when it goes wrong",
-    };
+  // With five finished solves and at most one DNF among the last five the average exists; this only satisfies the type.
+  if (ao5 === null) return { text: "Keep timing solves.", target: "timer", label: "Keep timing" };
   if (ao5 >= 2 * MINUTE)
     return {
       text: "Try a solve using only the one-page method, without the app's moves.",
-      target: "guide",
+      target: "read",
       label: "Read: the method",
+      reading: "method",
     };
   if (ao5 >= MINUTE)
     return {
       text: "Pauses probably cost you more than slow turning. Turn slowly, and look for the next piece while your hands finish this one.",
-      target: "guide",
+      target: "read",
       label: "Read: getting faster",
+      reading: "faster",
     };
   return {
     text: "You're ready to look beyond the beginner method.",
-    target: "guide",
+    target: "read",
     label: "Read: what comes next",
+    reading: "after",
   };
 }
