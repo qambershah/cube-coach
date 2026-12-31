@@ -1414,3 +1414,58 @@ test("timer: a suggestion for what to do next, with a button that works", async 
   );
   expect(problems).toEqual([]);
 });
+
+test("read: readings open, the timer links to one, nothing sticks out at 320px, accessible", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Read", exact: true }).click();
+  const panel = page.locator(".read");
+  await expect(panel.locator("details")).toHaveCount(6);
+  for (const d of await panel.locator("details > summary").all()) await d.click(); // open them all
+  await expect(panel.locator("code").first()).toBeVisible();
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The timer's suggestion can take you to a reading: five slow solves send you to the method reading.
+  await page.evaluate(() => {
+    const now = Date.now();
+    const solves = Array.from({ length: 5 }, (_, i) => ({
+      id: `s${String(i)}`,
+      ms: 150_000,
+      n: 3,
+      at: now - i * 1000,
+      scramble: "R U",
+      penalty: "none",
+    }));
+    localStorage.setItem("cube-coach:v1", JSON.stringify({ version: 1, solves }));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await page.locator(".timer-next").getByRole("button", { name: "Read: the method" }).click();
+  await expect(page.locator("#read-method")).toHaveJSProperty("open", true);
+  expect(problems).toEqual([]);
+});
+
+test("first visit: a way into the readings, a note on big cubes, a hold line on the scramble", async ({
+  page,
+}) => {
+  const problems = await watch(page);
+  await page.goto("/");
+  await expect(page.getByText("Step-by-step coaching works for the 3x3 only")).toBeHidden();
+  await page.getByLabel("Cube size").selectOption("4");
+  await expect(page.getByText("Step-by-step coaching works for the 3x3 only")).toBeVisible();
+  await page.getByLabel("Cube size").selectOption("3");
+  await page.getByRole("button", { name: "New to cubes? Read how it works" }).click();
+  await expect(page.locator("#read-how")).toHaveJSProperty("open", true);
+  await page.getByRole("button", { name: "Timer", exact: true }).click();
+  await expect(page.locator(".timer")).toContainText("Start from a solved cube, white on top");
+  expect(problems).toEqual([]);
+});
