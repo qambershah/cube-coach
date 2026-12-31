@@ -256,7 +256,8 @@ describe("guide panel", () => {
     expect(panel.root.textContent).toMatch(/What next\?/);
     btn(panel.root, /^Time a solve/).click();
     btn(panel.root, /^Make a pattern/).click();
-    expect(went).toEqual(["timer", "patterns"]);
+    btn(panel.root, /^Read the method/).click();
+    expect(went).toEqual(["timer", "patterns", "read"]);
     loop.clear(); // no timer may outlive the test
   });
   it("editing the cube cancels any playback and restarts the guidance", async () => {

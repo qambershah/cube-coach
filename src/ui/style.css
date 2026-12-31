@@ -1568,6 +1568,9 @@ select:focus-visible {
   margin: 0;
 }
 
+.read {
+  grid-column: 1 / -1;
+}
 .read-item {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -1575,6 +1578,7 @@ select:focus-visible {
   margin: 8px 0;
 }
 .read-item summary {
+  cursor: pointer;
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -1589,4 +1593,11 @@ select:focus-visible {
 .read-alg code {
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+.read-item summary::before {
+  content: "\25B8";
+}
+.read-item[open] summary::before {
+  content: "\25BE";
 }

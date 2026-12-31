@@ -53,17 +53,17 @@ export const READINGS: readonly Reading[] = [
     summary: "The whole method, so you can solve without the app. Same seven steps as Learn.",
     blocks: [
       {
-        p: "This page holds the cube its own way (white on the bottom from step 2, yellow on top from step 3), so it may differ from what Learn shows you. Both work.",
+        p: "Hold the cube with white on top for step 1. After the white cross, flip the cube over so white is on the bottom and yellow on top, and keep it that way from step 2 to the end. Learn also keeps white at the bottom from step 2, but it often works on other gaps instead of turning the whole cube, so its moves can differ from this page. Both work.",
       },
       {
         steps: [
           "White cross. Make a plus on the white face. Each edge's other colour must match the centre of the side it touches.",
-          "White corners. Put a white corner above the gap it belongs in, at the front-right, then repeat the moves below until it drops in. It takes one, three or five repeats, depending on which way the corner faces.",
-          "Middle layer. Hold yellow on top. Turn the top layer until an edge's front colour matches the front centre. If its top colour matches the right centre, use the first set of moves below; if it matches the left, use the second.",
-          "Yellow cross. Look at the yellow on top: a dot, an L, or a line. Use the moves below for a line or an L, and repeat until you have a cross.",
+          "White corners. Put a white corner on the top layer, above the gap it belongs in, at the front-right, then repeat the moves below until it drops in. It takes one, three or five repeats, depending on which way the corner faces. No white corner left on top? Hold a wrong one at the bottom front-right, do the moves once to bring it up to the top, then carry on.",
+          "Middle layer. Look at the top layer for an edge with no yellow on it. Turn the top layer until its front colour matches the front centre. If its top colour matches the right centre, use the first set of moves below; if it matches the left, use the second. No such edge on top? Hold a wrong edge of the middle layer at the front-right, do the first set once to bring it out to the top, then carry on.",
+          "Yellow cross. Look at the yellow on top: a dot, an L, or a line. For a line or an L, use the moves below. From a dot, use either set once, then look again. Repeat until you have a cross.",
           "Yellow edges. Turn the top layer until two edges match their centres. If they are neighbours, hold them at the back and right, and use the moves below. If they are opposite each other, use them once from any side and look again.",
-          "Yellow corners: position. Find a corner already in its right place, hold it at the front-right of the top layer, and use the moves below. If none is right, do it once from any side and look again.",
-          "Yellow corners: twist. Hold the corner to fix at the front-right of the top layer. Do the moves below, two at a time, until its yellow faces up. The lower layers look scrambled while you do this, and they come back. Turn only the top layer to bring the next corner to the front-right.",
+          "Yellow corners: position. Find a corner in its right place (its three colours match the three centres around it, even if it is twisted). Hold it at the front-right of the top layer and use the moves below, and repeat until all four corners are in place. If none is right, do it once from any side and look again.",
+          "Yellow corners: twist. Hold the corner to fix at the front-right of the top layer. Do the moves below, two at a time, until its yellow faces up. The lower layers look scrambled while you do this, and they come back. Turn only the top layer to bring the next corner to the front-right. When all four are yellow, turn the top layer until the sides match.",
         ],
       },
       { alg: ALGS.cornerDrop, note: "Step 2: drop a white corner into its gap." },

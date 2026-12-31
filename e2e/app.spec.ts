@@ -1469,3 +1469,13 @@ test("first visit: a way into the readings, a note on big cubes, a hold line on 
   await expect(page.locator(".timer")).toContainText("Start from a solved cube, white on top");
   expect(problems).toEqual([]);
 });
+
+test("read: uses the full width on a desktop screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Read", exact: true }).click();
+  const read = await page.locator(".read").boundingBox();
+  await page.getByRole("button", { name: "Letters", exact: true }).click();
+  const letters = await page.locator(".letters").boundingBox();
+  expect(Math.abs((read?.width ?? 0) - (letters?.width ?? 1))).toBeLessThan(2);
+});

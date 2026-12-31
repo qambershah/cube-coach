@@ -52,13 +52,8 @@ export function nextSuggestion(all: readonly Solve[]): Suggestion {
       label: "Practise with Quiz me",
     };
   const ao5 = averageOfLast(mine, 5);
-  if (ao5 === null)
-    return {
-      text: "A couple of recent solves didn't finish. Read what to do when you lose your place.",
-      target: "read",
-      label: "Read: when it goes wrong",
-      reading: "wrong",
-    };
+  // With five finished solves and at most one DNF among the last five the average exists; this only satisfies the type.
+  if (ao5 === null) return { text: "Keep timing solves.", target: "timer", label: "Keep timing" };
   if (ao5 >= 2 * MINUTE)
     return {
       text: "Try a solve using only the one-page method, without the app's moves.",

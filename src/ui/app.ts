@@ -325,6 +325,8 @@ export function mountApp(
   const render = (): void => {
     const { cube, selected } = store.state;
     sizeNote.hidden = cube.n === 3;
+    // The pointer is for people who have not entered anything yet.
+    newHere.hidden = cube.f.some((v, i) => v !== EMPTY && !isCentre(cube.n, i));
     const base = analyse(cube);
     const { doubt } = store.state;
     const st =

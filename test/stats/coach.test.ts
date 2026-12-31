@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { READINGS } from "../../src/ui/readings.js";
 import { nextSuggestion } from "../../src/stats/coach.js";
 import type { Penalty, Solve } from "../../src/stats/solves.js";
 
@@ -15,6 +16,22 @@ const five = (ms: number): Solve[] => Array.from({ length: 5 }, () => solve(ms))
 const text = (s: Solve[]): string => nextSuggestion(s).text;
 
 describe("nextSuggestion", () => {
+  it("only ever links to readings that exist, and says where", () => {
+    const sets: Solve[][] = [
+      [solve(80_000), solve(80_000), solve(80_000, "dnf"), solve(80_000), solve(80_000, "dnf")],
+      five(130_000),
+      five(90_000),
+      five(40_000),
+    ];
+    const expected = ["wrong", "method", "faster", "after"];
+    sets.forEach((s, i) => {
+      const r = nextSuggestion(s);
+      expect(r.target).toBe("read");
+      expect(r.reading).toBe(expected[i]);
+      expect(READINGS.some((x) => x.id === r.reading)).toBe(true);
+    });
+  });
+
   it("starts with Learn when there is nothing to go on, ignoring other sizes and slips", () => {
     expect(nextSuggestion([]).target).toBe("learn");
     expect(nextSuggestion([solve(60_000, "none", 2), solve(1000)]).target).toBe("learn");
