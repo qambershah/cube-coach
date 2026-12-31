@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { equals, isSolved, type Cube, type Move } from "../../src/core/index.js";
+import { LoopPreview } from "../../src/ui/looppreview.js";
 import { GuidePanel, type Player } from "../../src/ui/guidepanel.js";
 import { Store, exampleState, initialState, solvedState } from "../../src/ui/store.js";
 
@@ -239,7 +240,8 @@ describe("guide panel", () => {
   });
   it("after finishing the last step it offers what to do next, and the buttons open those tabs", async () => {
     const store = new Store({ ...initialState(3), cube: exampleState(initialState(3), 9).cube });
-    const panel = new GuidePanel(store, stubPlayer(), () => undefined);
+    const loop = new LoopPreview();
+    const panel = new GuidePanel(store, stubPlayer(), () => undefined, loop);
     const went: string[] = [];
     panel.onGo = (m) => went.push(m);
     const sync = (): void => {
@@ -255,6 +257,7 @@ describe("guide panel", () => {
     btn(panel.root, /^Time a solve/).click();
     btn(panel.root, /^Make a pattern/).click();
     expect(went).toEqual(["timer", "patterns"]);
+    loop.clear(); // no timer may outlive the test
   });
   it("editing the cube cancels any playback and restarts the guidance", async () => {
     const { store, panel } = setup(exampleState(initialState(3), 2).cube);
